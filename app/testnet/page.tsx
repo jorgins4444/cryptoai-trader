@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { createPublicClient, defineChain, formatEther, http } from "viem";
 import { Activity, ExternalLink, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 
@@ -78,7 +79,7 @@ export default function TestnetPage() {
       <div className="mx-auto max-w-6xl">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div><p className="text-xs font-bold tracking-[.2em] text-emerald-300">CRYPTOAI TRADER</p><h1 className="mt-2 text-2xl font-bold">Laboratório Testnet</h1><p className="mt-1 text-sm text-slate-400">Carteira real · tokens de teste · sem valor financeiro</p></div>
-          <a href="/" className="rounded-xl border border-slate-700 px-4 py-2 text-sm hover:bg-white/5">Voltar ao painel</a>
+          <Link href="/" className="rounded-xl border border-slate-700 px-4 py-2 text-sm hover:bg-white/5">Voltar ao painel</Link>
         </header>
         <div className="mb-6 rounded-2xl border border-emerald-400/30 bg-emerald-400/5 p-4">
           <div className="flex items-center gap-2 font-semibold text-emerald-200"><ShieldCheck size={18}/> Modo simulação protegido</div>
