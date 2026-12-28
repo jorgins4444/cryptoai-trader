@@ -19,7 +19,7 @@ export async function middleware(request: NextRequest) {
   );
 
   const path = request.nextUrl.pathname;
-  if (path === "/api/admin/bootstrap") return response;
+  if (path === "/api/admin/bootstrap" || path === "/setup-admin") return response;
 
   const { data: { user } } = await supabase.auth.getUser();
   const isLogin = path === "/login";
