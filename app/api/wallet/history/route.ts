@@ -19,8 +19,8 @@ type ExplorerItem = {
   transaction_hash?: string;
   hash?: string;
   timestamp?: string;
-  from?: { hash?: string };
-  to?: { hash?: string };
+  from?: { hash?: string } | string;
+  to?: { hash?: string } | string;
   value?: string;
   total?: { value?: string };
   token?: { symbol?: string; name?: string; decimals?: string };
@@ -68,17 +68,17 @@ export async function GET(request: NextRequest) {
     const [nativeItems, tokenItems] = await Promise.all([readItems(nativeUrl), readItems(tokenUrl)]);
     const native = nativeItems.map((item) => ({
       chainId: network.chainId, network: network.name, kind: "native",
-      hash: item.hash ?? item.transaction_hash ?? "", timestamp: item.timestamp ?? null,
-      from: item.from?.hash ?? "", to: item.to?.hash ?? "",
+      hash: item.hash ?? item.transaction_hash ?? "", timestamp: item.timestamp ?? (item.timeStamp ? new Date(Number(item.timeStamp) * 1000).toISOString() : null),
+      from: typeof item.from === "string" ? item.from : item.from?.hash ?? "", to: typeof item.to === "string" ? item.to : item.to?.hash ?? "",
       value: item.value ?? "0", symbol: network.symbol, decimals: 18,
     }));
     const tokens = tokenItems.map((item) => ({
       chainId: network.chainId, network: network.name, kind: "token",
-      hash: item.transaction_hash ?? item.hash ?? "", timestamp: item.timestamp ?? null,
-      from: item.from?.hash ?? "", to: item.to?.hash ?? "",
+      hash: item.transaction_hash ?? item.hash ?? "", timestamp: item.timestamp ?? (item.timeStamp ? new Date(Number(item.timeStamp) * 1000).toISOString() : null),
+      from: typeof item.from === "string" ? item.from : item.from?.hash ?? "", to: typeof item.to === "string" ? item.to : item.to?.hash ?? "",
       value: item.total?.value ?? item.value ?? "0",
-      symbol: item.token?.symbol ?? "TOKEN", tokenName: item.token?.name ?? "Token",
-      decimals: Number(item.token?.decimals ?? 18),
+      symbol: item.token?.symbol ?? item.tokenSymbol ?? "TOKEN", tokenName: item.token?.name ?? item.tokenName ?? "Token",
+      decimals: Number(item.token?.decimals ?? item.tokenDecimal ?? 18),
     }));
     return { chainId: network.chainId, network: network.name, supported: true, items: [...native, ...tokens] };
   }));
