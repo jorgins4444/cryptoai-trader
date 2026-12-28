@@ -16,7 +16,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
     const password = typeof body.password === "string" ? body.password : "";
-    if (!currentPassword) return NextResponse.json({ error: "Informe a senha atual." }, { status: 400 });
+    const mustChangePassword = user.app_metadata?.must_change_password === true;
+    if (!mustChangePassword && !currentPassword) return NextResponse.json({ error: "Informe a senha atual." }, { status: 400 });
     if (password.length < 12 || password.length > 128) {
       return NextResponse.json({ error: "A nova senha deve ter entre 12 e 128 caracteres." }, { status: 400 });
     }
@@ -24,17 +25,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "A nova senha deve ser diferente da senha atual." }, { status: 400 });
     }
 
-    const verifier = createSupabaseClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } }
-    );
-    const { data: verified, error: verifyError } = await verifier.auth.signInWithPassword({
-      email: user.email!,
-      password: currentPassword,
-    });
-    if (verifyError || verified.user?.id !== user.id) {
-      return NextResponse.json({ error: "A senha atual está incorreta." }, { status: 400 });
+    if (!mustChangePassword) {
+      const verifier = createSupabaseClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+        { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } }
+      );
+      const { data: verified, error: verifyError } = await verifier.auth.signInWithPassword({ email: user.email!, password: currentPassword });
+      if (verifyError || verified.user?.id !== user.id) {
+        return NextResponse.json({ error: "A senha atual está incorreta." }, { status: 400 });
+      }
     }
 
     const admin = createAdminClient();
