@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BrainCircuit, Eye, EyeOff, LockKeyhole, UserRound, Wallet, ShieldCheck } from "lucide-react";
+import { BrainCircuit, Eye, EyeOff, LockKeyhole, UserRound, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -10,7 +10,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [walletLoading, setWalletLoading] = useState<"ethereum" | "solana" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -33,30 +32,7 @@ export default function LoginPage() {
     router.refresh();
   }
 
-  async function handleWalletLogin(chain: "ethereum" | "solana") {
-    setWalletLoading(chain);
-    setError("");
-    setNotice("");
-    try {
-      const supabase = createClient();
-      const statement = "Estou autenticando minha identidade no CryptoAI Trader. Esta assinatura não autoriza transações nem movimenta ativos.";
-      const result = chain === "ethereum"
-        ? await supabase.auth.signInWithWeb3({ chain: "ethereum", statement })
-        : await supabase.auth.signInWithWeb3({ chain: "solana", statement });
-      const authError = result.error;
-      if (authError) throw authError;
-      // Web3 identities are deliberately not granted administrator privileges automatically.
-      setNotice("Assinatura validada. Esta carteira ainda precisa ser autorizada pelo administrador antes de acessar o painel. Nenhuma transação foi enviada.");
-      await supabase.auth.signOut();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Não foi possível autenticar a carteira.";
-      setError(message.includes("provider") || message.includes("disabled")
-        ? "O provedor Web3 ainda precisa ser habilitado em Supabase → Authentication → Sign In / Providers → Web3 Wallet."
-        : message);
-    } finally {
-      setWalletLoading(null);
-    }
-  }
+
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
@@ -83,16 +59,7 @@ export default function LoginPage() {
           {notice && <p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-200">{notice}</p>}
           <button disabled={loading || !password} className="w-full rounded-xl bg-emerald-400 px-5 py-3 text-sm font-bold text-[#062015] hover:bg-emerald-300 disabled:opacity-50">{loading ? "Validando..." : "Entrar com usuário e senha"}</button>
         </form>
-        <div className="my-6 flex items-center gap-3"><div className="h-px flex-1 bg-[#29364a]"/><span className="text-[10px] uppercase tracking-wider text-slate-500">ou carteira Web3</span><div className="h-px flex-1 bg-[#29364a]"/></div>
-        <div className="grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => void handleWalletLogin("ethereum")} disabled={walletLoading !== null} className="flex items-center justify-center gap-2 rounded-xl border border-[#29364a] bg-[#0b111c] px-3 py-3 text-sm font-medium text-slate-200 hover:border-emerald-400/50 disabled:opacity-50">
-            <Wallet size={16}/>{walletLoading === "ethereum" ? "Assinando..." : "MetaMask / EVM"}
-          </button>
-          <button type="button" onClick={() => void handleWalletLogin("solana")} disabled={walletLoading !== null} className="flex items-center justify-center gap-2 rounded-xl border border-[#29364a] bg-[#0b111c] px-3 py-3 text-sm font-medium text-slate-200 hover:border-emerald-400/50 disabled:opacity-50">
-            <Wallet size={16}/>{walletLoading === "solana" ? "Assinando..." : "Solana"}
-          </button>
-        </div>
-        <div className="mt-4 flex gap-2 rounded-xl border border-emerald-400/10 bg-emerald-400/[0.03] p-3 text-[11px] leading-relaxed text-slate-400"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-emerald-300"/> A carteira assina apenas uma mensagem de autenticação. O CryptoAI Trader nunca solicita seed phrase ou chave privada e não envia transações. Carteiras só terão acesso administrativo após autorização explícita.</div>
+        <div className="mt-5 flex gap-2 rounded-xl border border-emerald-400/10 bg-emerald-400/[0.03] p-3 text-[11px] leading-relaxed text-slate-400"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-emerald-300"/> Entre com sua conta administrativa. Depois, em Segurança, conecte a MetaMask e assine uma mensagem para vincular a carteira sem movimentar ativos.</div>
         <p className="mt-5 text-center text-[11px] text-slate-500">Autenticação protegida pelo Supabase.</p>
       </section>
     </main>
