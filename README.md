@@ -10,7 +10,8 @@ Multi-chain cryptocurrency market intelligence platform. The first release focus
 - Initial risk flags and research workflow
 - Paper-trading foundation
 - Supabase/PostgreSQL persistence planned
-- AI analysis planned as an explainable research assistant, not an execution authority
+- NVIDIA GLM-5.3-Flash integration endpoint (NVIDIA NIM, API key required)
+- AI analysis designed as an explainable research assistant, not an execution authority
 
 ## Stack
 
@@ -31,7 +32,11 @@ Open http://localhost:3000.
 
 ## Environment variables
 
-See `.env.example`. Never commit secrets, private keys, seed phrases, service-role keys or exchange credentials.
+See `.env.example`. To enable NVIDIA GLM analysis, configure `NVIDIA_API_KEY` in the server environment (Vercel Project Settings → Environment Variables). The default model is `z-ai/glm-5.3-flash`; `NVIDIA_GLM_MODEL` can select another model published in NVIDIA's NIM API catalog. `NVIDIA_NIM_BASE_URL` defaults to `https://integrate.api.nvidia.com/v1`. The key is server-side only and must never use a `NEXT_PUBLIC_` prefix. Never commit secrets, private keys, seed phrases, service-role keys or exchange credentials.
+
+### AI analysis endpoint
+
+`POST /api/ai/analyze` accepts JSON with an `asset` string and optional `marketData` and `contractData` objects. It sends the supplied evidence to NVIDIA NIM using an OpenAI-compatible chat-completions request and returns the model's research analysis. It does not execute trades or create orders. The endpoint returns `503` until `NVIDIA_API_KEY` is configured.
 
 ## Safety
 
