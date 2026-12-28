@@ -14,7 +14,7 @@ type ResponseData = { opportunities?: Opportunity[]; error?: string; fetchedAt?:
 type AiPlan = {
   provider?: string; model?: string; decision?: string; error?: string; summary?: string;
   confidence?: number; reasons?: string[]; risks?: string[]; missingData?: string[];
-  selected?: { symbol?: string; name?: string; chainId?: string; priceUsd?: number; amountUsd?: number; estimatedQuantity?: number; liquidityUsd?: number; volume1hUsd?: number; opportunityScore?: number; url?: string; tokenAddress?: string };
+  selected?: { pairAddress?: string; symbol?: string; name?: string; chainId?: string; priceUsd?: number; amountUsd?: number; estimatedQuantity?: number; liquidityUsd?: number; volume1hUsd?: number; opportunityScore?: number; url?: string; tokenAddress?: string };
   guardrails?: { liveTradingEnabled?: boolean; transactionExecuted?: boolean; humanApprovalRequired?: boolean };
 };
 const usd = (v?: number) => v == null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 }).format(v);
@@ -29,7 +29,7 @@ export default function OpportunityScanner() {
   const [amountUsd, setAmountUsd] = useState("25");
   const [analyzing, setAnalyzing] = useState(false);
   const [aiError, setAiError] = useState("");
-  const [plan, setPlan] = useState<AiPlan | null>(null);
+  const [plan, setPlan] = useState<AiPlan | null>(null);\n  const [opening, setOpening] = useState(false);\n  const [openMessage, setOpenMessage] = useState("");
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -42,6 +42,19 @@ export default function OpportunityScanner() {
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!auto) return; const timer = window.setInterval(() => void load(), 60000); return () => window.clearInterval(timer); }, [auto, load]);
+
+  const openPaperTrade = async () => {
+    if (!plan?.selected?.tokenAddress || !plan.selected.chainId) return;
+    setOpening(true); setOpenMessage("");
+    try {
+      const response = await fetch("/api/paper-trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: plan.selected.chainId, tokenAddress: plan.selected.tokenAddress, pairAddress: plan.selected.pairAddress, amountUsd: plan.selected.amountUsd }) });
+      const data = await response.json() as { error?: string; message?: string };
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível abrir a posição simulada.");
+      setOpenMessage(data.message ?? "Posição simulada aberta. Atualize o histórico abaixo.");
+      window.dispatchEvent(new Event("paper-trades-updated"));
+    } catch (e) { setOpenMessage(e instanceof Error ? e.message : "Falha ao abrir posição."); }
+    finally { setOpening(false); }
+  };
 
   const analyzeBest = async () => {
     const amount = Number(amountUsd);
@@ -104,6 +117,8 @@ export default function OpportunityScanner() {
             <div><p className="mb-1 text-xs font-semibold text-amber-200">Riscos</p><ul className="list-disc space-y-1 pl-4 text-xs text-slate-300">{(plan.risks??[]).map((v,i)=><li key={i}>{v}</li>)}</ul></div>
             <div><p className="mb-1 text-xs font-semibold text-slate-300">Dados ainda necessários</p><ul className="list-disc space-y-1 pl-4 text-xs text-slate-300">{(plan.missingData??[]).map((v,i)=><li key={i}>{v}</li>)}</ul></div>
           </div>
+          {plan.decision === "BUY_CANDIDATE" && plan.selected && <button onClick={() => void openPaperTrade()} disabled={opening} className="mt-4 mr-3 rounded-lg bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{opening ? "Abrindo posição..." : "Abrir posição simulada"}</button>}
+          {openMessage && <p className="mt-3 text-xs text-emerald-200">{openMessage}</p>}
           {plan.selected?.url && <a href={plan.selected.url} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-xs text-emerald-300 hover:underline">Abrir par no DEX Screener <ExternalLink size={12}/></a>}
           <div className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100"><ShieldAlert size={14} className="mr-1 inline"/> Apenas plano analítico: nenhuma ordem foi criada ou executada. A cotação é indicativa, não há auditoria independente nem validação de slippage/rota; negociação real permanece bloqueada e exigirá revisão humana.</div>
         </div>}
