@@ -63,9 +63,12 @@ export async function POST(request:NextRequest) {
     const pair=await latestPair(chainId,tokenAddress,body.pairAddress);
     const price=Number(pair.priceUsd), nativePrice=Number(pair.priceNative);
     const liquidity=Number(pair.liquidity?.usd??0);
+    const quoteSymbol=String(pair.quoteToken?.symbol??"USD").toUpperCase();
+    const isStableQuote=["USDC","USDT","DAI","USDE","USD"].includes(quoteSymbol);
     if(!Number.isFinite(price)||price<=0||liquidity<25000) return NextResponse.json({error:"A posição não foi aberta: preço inválido ou liquidez abaixo de US$ 25 mil."},{status:400});
+    if(!isStableQuote&&(!Number.isFinite(nativePrice)||nativePrice<=0)) return NextResponse.json({error:"Não foi possível converter com segurança o valor da moeda de cotação para USD."},{status:400});
     const quantity=amountUsd/price;
-    const quotePriceUsd=Number.isFinite(nativePrice)&&nativePrice>0?price/nativePrice:1;
+    const quotePriceUsd=isStableQuote?1:price/nativePrice;
     const quoteAmount=amountUsd/quotePriceUsd;
     const {data,error}=await supabase.from("paper_trades").insert({
       user_id:user.id,symbol:String(pair.baseToken?.symbol??"TOKEN").slice(0,30),token_name:String(pair.baseToken?.name??"").slice(0,100),
