@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, BrainCircuit, ChartNoAxesCombined, CircleAlert, Clock3, Database, ExternalLink, Layers3, RefreshCw, Search, ShieldCheck, Wallet } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Activity, BrainCircuit, ChartNoAxesCombined, CircleAlert, Clock3, Database, ExternalLink, Layers3, LogOut, RefreshCw, Search, ShieldCheck, Wallet } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { CHAINS, type ChainId } from "@/lib/chains";
 import type { MarketPair } from "@/lib/market";
 
@@ -11,6 +13,7 @@ const money = (value?: number) => value == null ? "—" : new Intl.NumberFormat(
 const pct = (value?: number) => value == null ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 
 export default function Home() {
+  const router = useRouter();
   const [chain, setChain] = useState<ChainId>("solana");
   const [query, setQuery] = useState("SOL");
   const [pairs, setPairs] = useState<MarketPair[]>([]);
@@ -48,7 +51,10 @@ export default function Home() {
             <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-emerald-300"><BrainCircuit size={26}/></div>
             <div><h1 className="text-xl font-bold tracking-tight md:text-2xl">CryptoAI <span className="text-emerald-300">Trader</span></h1><p className="text-xs text-slate-400">MULTI-CHAIN MARKET INTELLIGENCE</p></div>
           </div>
-          <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-2 text-xs text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400"/> PAPER TRADING · LIVE DATA</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-2 text-xs text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400"/> PAPER TRADING · LIVE DATA</div>
+            <button onClick={async () => { await createClient().auth.signOut(); router.replace("/login"); router.refresh(); }} className="flex items-center gap-2 rounded-full border border-[#29364a] px-3 py-2 text-xs text-slate-300 hover:bg-white/5"><LogOut size={14}/> Sair</button>
+          </div>
         </header>
 
         <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
