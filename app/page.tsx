@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, BrainCircuit, ChartNoAxesCombined, CircleAlert, Clock3, Database, ExternalLink, Layers3, LogOut, RefreshCw, Search, ShieldCheck, Wallet } from "lucide-react";
+import { Activity, BrainCircuit, ChartNoAxesCombined, CircleAlert, Clock3, Database, ExternalLink, KeyRound, Layers3, LogOut, RefreshCw, Search, ShieldCheck, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { CHAINS, type ChainId } from "@/lib/chains";
 import type { MarketPair } from "@/lib/market";
@@ -53,6 +53,7 @@ export default function Home() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-2 text-xs text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-400"/> PAPER TRADING · LIVE DATA</div>
+            <a href="/seguranca" className="flex items-center gap-2 rounded-full border border-[#29364a] px-3 py-2 text-xs text-slate-300 hover:bg-white/5"><KeyRound size={14}/> Segurança</a>
             <button onClick={async () => { await createClient().auth.signOut(); router.replace("/login"); router.refresh(); }} className="flex items-center gap-2 rounded-full border border-[#29364a] px-3 py-2 text-xs text-slate-300 hover:bg-white/5"><LogOut size={14}/> Sair</button>
           </div>
         </header>
