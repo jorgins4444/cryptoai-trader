@@ -6,6 +6,7 @@ import { Activity, BrainCircuit, ChartNoAxesCombined, CircleAlert, Clock3, Datab
 import { createClient } from "@/lib/supabase/client";
 import { CHAINS, type ChainId } from "@/lib/chains";
 import type { MarketPair } from "@/lib/market";
+import OpportunityScanner from "@/components/OpportunityScanner";
 
 type MarketResponse = { pairs?: MarketPair[]; error?: string; count?: number; fetchedAt?: string };
 
@@ -57,6 +58,8 @@ export default function Home() {
             <button onClick={async () => { await createClient().auth.signOut(); router.replace("/login"); router.refresh(); }} className="flex items-center gap-2 rounded-full border border-[#29364a] px-3 py-2 text-xs text-slate-300 hover:bg-white/5"><LogOut size={14}/> Sair</button>
           </div>
         </header>
+
+        <OpportunityScanner />
 
         <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric icon={<Activity size={18}/>} label="Pares encontrados" value={String(pairs.length)} detail="Busca atual" />
