@@ -12,6 +12,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Sessão administrativa necessária." }, { status: 403 });
   }
 
+  const body = await request.json().catch(() => ({})) as { chainId?: number };
+  if (!Number.isSafeInteger(body.chainId) || Number(body.chainId) <= 0) {
+    return NextResponse.json({ error: "Informe uma rede EVM válida." }, { status: 400 });
+  }
   const nonce = randomBytes(24).toString("hex");
   const url = new URL(request.url);
   const domain = url.host;
@@ -25,7 +29,7 @@ export async function POST(request: Request) {
     "Ação: Vincular carteira EVM à conta administrativa",
     `URI: ${origin}/seguranca`,
     "Versão: 1",
-    "Chain ID: obtido da MetaMask",
+    `Chain ID: ${body.chainId}`,
     `Nonce: ${nonce}`,
     `Issued At: ${issuedAt}`,
     `Expiration Time: ${expirationTime}`,
