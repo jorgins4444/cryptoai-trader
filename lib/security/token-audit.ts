@@ -74,8 +74,77 @@ export async function auditToken(input: AuditInput): Promise<TokenAudit> {
     else if (n >= 0.05) findings.push({level:"high",code:`HIGH_${field.toUpperCase()}`,message:`Taxa ${field.replace("_"," ")} de ${(n*100).toFixed(1)}% é elevada.`});
     else if (n > 0.02) findings.push({level:"medium",code:`ELEVATED_${field.toUpperCase()}`,message:`Taxa ${field.replace("_"," ")} de ${(n*100).toFixed(1)}% merece atenção.`});
   }
-  const holders = numeric(security.holder_count); metrics.holder_count=holders;
+
+  // Holder concentration (GoPlus percentages are fractions: 1 = 100%).
+  type Holder = { address?: string; percent?: string | number; tag?: string; is_locked?: string | number; locked_detail?: { end_time?: string | number }[] };
+  const holdersList = Array.isArray(security.holders) ? security.holders as Holder[] : [];
+  const lpHolders = Array.isArray(security.lp_holders) ? security.lp_holders as Holder[] : [];
+  const holderPercents = holdersList.map(h=>numeric(h.percent)).filter((v):v is number=>v!==null&&v>=0);
+  const lpPercents = lpHolders.map(h=>numeric(h.percent)).filter((v):v is number=>v!==null&&v>=0);
+  const top10Concentration = holderPercents.reduce((a,b)=>a+b,0);
+  const largestHolder = holderPercents.length ? Math.max(...holderPercents) : null;
+  metrics.top10_holder_concentration_pct = holderPercents.length ? Number((top10Concentration*100).toFixed(2)) : null;
+  metrics.largest_holder_pct = largestHolder===null ? null : Number((largestHolder*100).toFixed(2));
+  metrics.holder_count = numeric(security.holder_count);
+  if (!holderPercents.length) findings.push({level:"high",code:"HOLDER_DISTRIBUTION_UNAVAILABLE",message:"Distribuição dos maiores holders indisponível; concentração não pôde ser verificada."});
+  else {
+    if(top10Concentration>=0.70) findings.push({level:"critical",code:"EXTREME_HOLDER_CONCENTRATION",message:`Os 10 maiores holders concentram aproximadamente ${(top10Concentration*100).toFixed(1)}% do supply.`});
+    else if(top10Concentration>=0.50) findings.push({level:"high",code:"HIGH_HOLDER_CONCENTRATION",message:`Os 10 maiores holders concentram aproximadamente ${(top10Concentration*100).toFixed(1)}% do supply.`});
+    if(largestHolder!==null&&largestHolder>=0.30) findings.push({level:"critical",code:"WHALE_SINGLE_WALLET",message:`Uma única carteira concentra aproximadamente ${(largestHolder*100).toFixed(1)}% do supply.`});
+    else if(largestHolder!==null&&largestHolder>=0.15) findings.push({level:"high",code:"LARGE_SINGLE_HOLDER",message:`Uma única carteira concentra aproximadamente ${(largestHolder*100).toFixed(1)}% do supply.`});
+  }
+  const holders = numeric(security.holder_count);
   if (holders !== null && holders < 20) findings.push({level:"medium",code:"FEW_HOLDERS",message:`Número baixo de holders: ${holders}.`});
+
+  // LP lock coverage: GoPlus reports the top LP holders and recognized lock/burn tags.
+  const lpHolderCount=numeric(security.lp_holder_count);
+  metrics.lp_holder_count=lpHolderCount;
+  metrics.lp_top10_coverage_pct=lpPercents.length?Number((lpPercents.reduce((a,b)=>a+b,0)*100).toFixed(2)):null;
+  if(!lpHolders.length) {
+    findings.push({level:"high",code:"LP_LOCK_DATA_UNAVAILABLE",message:"Dados dos maiores detentores de LP indisponíveis; bloqueio da liquidez não pôde ser confirmado."});
+  } else {
+    const lockedPct=lpHolders.reduce((sum,h)=>{
+      const tag=(h.tag??"").toLowerCase();
+      const locked=truth(h.is_locked) || /burn|dead|black hole|0x0{6,}/i.test(tag) || /^0x0{40}$/i.test(h.address??"");
+      return sum+(locked?(numeric(h.percent)??0):0);
+    },0);
+    metrics.lp_top10_locked_pct=Number((lockedPct*100).toFixed(2));
+    const lockEnds=lpHolders.filter(h=>truth(h.is_locked)).flatMap(h=>Array.isArray(h.locked_detail)?h.locked_detail:[]).map(d=>numeric(d.end_time)).filter((v):v is number=>v!==null);
+    metrics.lp_lock_latest_unlock=lockEnds.length?new Date(Math.max(...lockEnds)*1000).toISOString():null;
+    if(lockedPct<0.50) findings.push({level:"high",code:"LP_MOSTLY_UNLOCKED",message:`Menos de 50% da participação LP observada entre os 10 maiores está bloqueada/queimada (${(lockedPct*100).toFixed(1)}%).`});
+    else if(lockedPct<0.80) findings.push({level:"medium",code:"LP_PARTIALLY_LOCKED",message:`Apenas ${(lockedPct*100).toFixed(1)}% da participação LP observada está bloqueada/queimada.`});
+    else findings.push({level:"info",code:"LP_LOCK_SIGNAL",message:`${(lockedPct*100).toFixed(1)}% da participação LP observada entre os 10 maiores está bloqueada/queimada.`});
+  }
+
+  // Creator reputation: inspect the creator address against GoPlus address-risk intelligence.
+  const creator=typeof security.creator_address==="string"?security.creator_address:"";
+  metrics.creator_address=creator||null;
+  metrics.creator_percent=numeric(security.creator_percent)===null?null:Number((numeric(security.creator_percent)!*100).toFixed(2));
+  if(creator && /^0x[a-fA-F0-9]{40}$/.test(creator)) {
+    try {
+      const addressUrl=`https://api.gopluslabs.io/api/v1/address_security/${encodeURIComponent(creator)}?chain_id=${chain}`;
+      const headers:Record<string,string>={Accept:"application/json"};
+      if(process.env.GOPLUS_ACCESS_TOKEN) headers.Authorization=`Bearer ${process.env.GOPLUS_ACCESS_TOKEN}`;
+      const response=await fetch(addressUrl,{headers,cache:"no-store",signal:AbortSignal.timeout(10000)});
+      if(!response.ok) throw new Error(`GoPlus Address Security HTTP ${response.status}`);
+      const body=await response.json() as {code?:number;result?:Record<string,unknown>};
+      if(body.code!==1 || !body.result) throw new Error("GoPlus não retornou reputação válida do criador.");
+      providers.push("GoPlus Creator Address Risk");
+      const creatorRisk=body.result;
+      const maliciousCount=numeric(creatorRisk.number_of_malicious_contracts_created);
+      metrics.creator_malicious_contracts_created=maliciousCount;
+      metrics.creator_honeypot_related=truth(creatorRisk.honeypot_related_address);
+      metrics.creator_phishing=truth(creatorRisk.phishing_activities);
+      metrics.creator_stealing=truth(creatorRisk.stealing_attack);
+      if(truth(creatorRisk.honeypot_related_address)||truth(creatorRisk.phishing_activities)||truth(creatorRisk.stealing_attack)||truth(creatorRisk.sanctioned)||truth(creatorRisk.doubt_list))
+        findings.push({level:"critical",code:"CREATOR_FLAGGED_MALICIOUS",message:"Endereço criador associado a honeypots, phishing, roubo, sanções ou atividade suspeita."});
+      if(maliciousCount!==null&&maliciousCount>0) findings.push({level:"critical",code:"CREATOR_MALICIOUS_DEPLOYMENTS",message:`GoPlus associa ${maliciousCount} contratos maliciosos a este criador.`});
+    } catch(e) {
+      findings.push({level:"high",code:"CREATOR_REPUTATION_UNAVAILABLE",message:e instanceof Error?e.message:"Não foi possível consultar o histórico do criador."});
+    }
+  } else {
+    findings.push({level:"high",code:"CREATOR_UNKNOWN",message:"Endereço do criador não identificado; histórico de implantação não pôde ser verificado."});
+  }
   if (HONEYPOT_CHAINS.has(chain)) {
     try {
       const params=new URLSearchParams({address:input.tokenAddress,chainID:chain});
