@@ -112,7 +112,9 @@ export default function SecurityPage() {
         await Promise.all([loadBalances(address), loadHistory(address)]);
       } else {
         setSelectedAddress("");
-        setPortfolioNetworks([]);\n        setPortfolioTotals({});\n        setHistoryItems([]);
+        setPortfolioNetworks([]);
+        setPortfolioTotals({});
+        setHistoryItems([]);
       }
     } else {
       setWalletError(result.error ?? "Não foi possível consultar as carteiras.");
