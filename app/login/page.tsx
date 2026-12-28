@@ -39,10 +39,11 @@ export default function LoginPage() {
     setNotice("");
     try {
       const supabase = createClient();
-      const { error: authError } = await supabase.auth.signInWithWeb3({
-        chain,
-        statement: "Estou autenticando minha identidade no CryptoAI Trader. Esta assinatura não autoriza transações nem movimenta ativos.",
-      });
+      const statement = "Estou autenticando minha identidade no CryptoAI Trader. Esta assinatura não autoriza transações nem movimenta ativos.";
+      const result = chain === "ethereum"
+        ? await supabase.auth.signInWithWeb3({ chain: "ethereum", statement })
+        : await supabase.auth.signInWithWeb3({ chain: "solana", statement });
+      const authError = result.error;
       if (authError) throw authError;
       // Web3 identities are deliberately not granted administrator privileges automatically.
       setNotice("Assinatura validada. Esta carteira ainda precisa ser autorizada pelo administrador antes de acessar o painel. Nenhuma transação foi enviada.");
