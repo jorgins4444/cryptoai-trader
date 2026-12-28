@@ -95,7 +95,11 @@ export default function TestnetPage() {
         <section className="mb-6 rounded-2xl border border-blue-400/30 bg-blue-400/5 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><p className="text-xs font-bold tracking-wider text-blue-300">CIRCLE · TESTNET USDC</p><h2 className="mt-1 text-lg font-semibold">Solicitar USDC de teste</h2><p className="mt-1 text-sm text-slate-300">Use sua carteira conectada para receber USDC fictício diretamente na testnet.</p></div>
-            <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl bg-blue-400 px-4 py-2 text-sm font-bold text-slate-950">Abrir Circle Faucet <ExternalLink size={14}/></a>
+            <div className="flex flex-wrap gap-2">
+              <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl bg-blue-400 px-4 py-2 text-sm font-bold text-slate-950">USDC · Circle <ExternalLink size={14}/></a>
+              <a href="https://faucets.chain.link/polygon-amoy" target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-slate-600 px-4 py-2 text-sm font-semibold text-slate-100">POL / LINK · Chainlink <ExternalLink size={14}/></a>
+              <a href="https://www.alchemy.com/faucets/polygon-amoy" target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-slate-600 px-4 py-2 text-sm font-semibold text-slate-100">POL · Alchemy <ExternalLink size={14}/></a>
+            </div>
           </div>
           <div className="mt-4 rounded-xl bg-slate-950/70 p-3">
             <p className="text-xs text-slate-400">Endereço público para colar no faucet</p>
@@ -106,6 +110,7 @@ export default function TestnetPage() {
           </div>
           <p className="mt-3 text-xs leading-5 text-slate-400">No Circle Faucet: selecione USDC, escolha uma rede compatível (Ethereum Sepolia, Arbitrum Sepolia, Avalanche Fuji, Base Sepolia, OP Sepolia ou Polygon Amoy), cole o endereço acima e solicite. A Circle informa limite de 20 USDC por endereço e por blockchain a cada 2 horas. BNB Testnet não está entre as redes de USDC confirmadas nesta integração. O faucet não exige conectar a carteira nem compartilhar sua frase-semente.</p>
           <p className="mt-2 text-xs text-amber-200">O envio é concluído no site da Circle, após a sua confirmação. O CryptoAI não solicita nem envia tokens em seu nome.</p>
+          <p className="mt-2 text-xs leading-5 text-slate-400">Alternativas para o token de gás: Chainlink Faucet informa distribuição de 0,5 POL por solicitação na Amoy; Alchemy informa 0,1 POL a cada 24 horas, com critérios de elegibilidade. Esses faucets fornecem POL (e, no caso da Chainlink, LINK), não USDC. A disponibilidade depende do saldo e das regras de cada provedor.</p>
         </section>
         <div className="mb-3 flex items-center gap-2"><Activity size={18} className="text-emerald-300"/><h2 className="font-semibold">Redes testnet EVM</h2></div>
         <div className="grid gap-3 md:grid-cols-2">
