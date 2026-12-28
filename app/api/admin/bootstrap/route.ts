@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const expectedToken = process.env.ADMIN_BOOTSTRAP_TOKEN;
-  const providedToken = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  const providedToken = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!expectedToken || !providedToken || expectedToken.length !== providedToken.length) {
     return NextResponse.json({ error: "Não encontrado." }, { status: 404 });
   }
