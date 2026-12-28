@@ -32,7 +32,6 @@ export default function OpportunityScanner() {
   const [aiError, setAiError] = useState("");
   const [plan, setPlan] = useState<AiPlan | null>(null);\n  const [opening, setOpening] = useState(false);\n  const [openMessage, setOpenMessage] = useState("");
   const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
-  const [auditing, setAuditing] = useState(false);
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -48,8 +47,12 @@ export default function OpportunityScanner() {
 
   const openPaperTrade = async () => {
     if (!plan?.selected?.tokenAddress || !plan.selected.chainId) return;
-    setOpening(true); setOpenMessage("");
+    setOpening(true); setOpenMessage(""); setAuditReport(null);
     try {
+      const auditResponse = await fetch("/api/security/audit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: plan.selected.chainId, tokenAddress: plan.selected.tokenAddress, pairAddress: plan.selected.pairAddress }) });
+      const auditData = await auditResponse.json() as { audit?: AuditReport; error?: string };
+      setAuditReport(auditData.audit ?? null);
+      if (!auditResponse.ok || auditData.audit?.status !== "approved") throw new Error(auditData.audit?.summary ?? auditData.error ?? "Auditoria inconclusiva: operação bloqueada.");
       const response = await fetch("/api/paper-trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: plan.selected.chainId, tokenAddress: plan.selected.tokenAddress, pairAddress: plan.selected.pairAddress, amountUsd: plan.selected.amountUsd }) });
       const data = await response.json() as { error?: string; message?: string };
       if (!response.ok) throw new Error(data.error ?? "Não foi possível abrir a posição simulada.");
