@@ -53,6 +53,7 @@ export default function SecurityPage() {
   const [selectedAddress, setSelectedAddress] = useState("");
   const [portfolioNetworks, setPortfolioNetworks] = useState<PortfolioNetwork[]>([]);
   const [portfolioTotals, setPortfolioTotals] = useState<Record<string, number>>({});
+  const [portfolioValuation, setPortfolioValuation] = useState<{ usd: number; brl: number; pricedAssets: number; updatedAt: string } | null>(null);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [historyUnsupported, setHistoryUnsupported] = useState<{ chainId: number; network: string; reason: string }[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -76,6 +77,7 @@ export default function SecurityPage() {
       if (!response.ok) throw new Error(result.error ?? "Não foi possível consultar o portfólio.");
       setPortfolioNetworks(result.networks ?? []);
       setPortfolioTotals(result.totals ?? {});
+      setPortfolioValuation(result.valuation ?? null);
       setBalanceUpdated(result.updatedAt ?? new Date().toISOString());
     } catch (err) {
       setWalletError(err instanceof Error ? err.message : "Falha ao consultar saldos.");
@@ -114,6 +116,7 @@ export default function SecurityPage() {
         setSelectedAddress("");
         setPortfolioNetworks([]);
         setPortfolioTotals({});
+        setPortfolioValuation(null);
         setHistoryItems([]);
       }
     } else {
@@ -292,7 +295,7 @@ export default function SecurityPage() {
             <div className="mt-5 border-t border-[#29364a] pt-4">
               <div className="mb-3 flex items-center justify-between"><span className="text-xs font-medium text-slate-300">Endereços vinculados</span><span className="text-xs text-slate-500">{wallets.length} carteira(s)</span></div>
               {wallets.length ? <div className="space-y-2">{wallets.map((wallet) => <div key={wallet.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3 py-3 ${selectedAddress === wallet.address ? "border-emerald-400/30 bg-emerald-400/5" : "border-[#29364a]"}`}>
-                <button type="button" onClick={() => { setSelectedAddress(wallet.address); void loadBalances(wallet.address); }} className="min-w-0 text-left"><span className="block break-all font-mono text-xs text-slate-200">{wallet.address}</span><span className="mt-1 block text-[11px] text-slate-500">Vinculada na chain {wallet.chain_id} · {new Date(wallet.created_at).toLocaleString("pt-BR")}</span></button>
+                <button type="button" onClick={() => { setSelectedAddress(wallet.address); void Promise.all([loadBalances(wallet.address), loadHistory(wallet.address)]); }} className="min-w-0 text-left"><span className="block break-all font-mono text-xs text-slate-200">{wallet.address}</span><span className="mt-1 block text-[11px] text-slate-500">Vinculada na chain {wallet.chain_id} · {new Date(wallet.created_at).toLocaleString("pt-BR")}</span></button>
                 <div className="flex items-center gap-2"><button type="button" onClick={() => void copyAddress(wallet.address)} className="rounded-lg border border-[#29364a] p-2 text-slate-300 hover:text-emerald-300" aria-label="Copiar endereço"><Copy size={14}/></button><span className="text-xs text-emerald-300">Ativa</span></div>
               </div>)}</div> : <p className="text-xs text-slate-500">Nenhuma carteira vinculada ainda.</p>}
             </div>
@@ -304,7 +307,11 @@ export default function SecurityPage() {
               </div>
               <div className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">
                 <div className="text-xs font-semibold uppercase tracking-wide text-emerald-200">Patrimônio consolidado por ativo</div>
-                <p className="mt-1 text-[11px] text-slate-400">Soma das quantidades encontradas nas redes consultadas. Não é uma avaliação em reais ou dólares.</p>
+                <p className="mt-1 text-[11px] text-slate-400">Estimativa de mercado baseada em cotações públicas; pode variar e não representa preço garantido de venda.</p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-lg border border-[#29364a] bg-[#0b111c] p-3"><div className="text-[10px] text-slate-500">Valor estimado em BRL</div><div className="mt-1 text-xl font-bold tabular-nums">{portfolioValuation ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(portfolioValuation.brl) : "Cotação indisponível"}</div></div>
+                  <div className="rounded-lg border border-[#29364a] bg-[#0b111c] p-3"><div className="text-[10px] text-slate-500">Valor estimado em USD</div><div className="mt-1 text-xl font-bold tabular-nums">{portfolioValuation ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(portfolioValuation.usd) : "Cotação indisponível"}</div></div>
+                </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                   {Object.entries(portfolioTotals).map(([symbol, total]) => <div key={symbol} className="rounded-lg border border-[#29364a] bg-[#0b111c] p-3"><div className="text-[10px] text-slate-500">{symbol}</div><div className="mt-1 break-all text-sm font-semibold tabular-nums">{new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 }).format(total)}</div></div>)}
                   {!Object.keys(portfolioTotals).length && <span className="text-xs text-slate-500">{balanceLoading ? "Consultando ativos..." : "Nenhum saldo encontrado nos ativos monitorados."}</span>}
@@ -370,7 +377,7 @@ export default function SecurityPage() {
             </>}
           </section>
 
-          <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-100">A consulta inclui moedas nativas e uma seleção inicial de stablecoins ERC-20 (USDT/USDT0, USDC e DAI) por rede. O patrimônio consolidado soma quantidades por símbolo, sem converter para BRL/USD. O histórico depende dos exploradores integrados e pode não cobrir todas as redes. Saques ainda enviam somente moedas nativas; tokens ERC-20 não podem ser enviados por este formulário.</div>
+          <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-100">A consulta inclui moedas nativas e uma seleção inicial de stablecoins ERC-20 (USDT/USDT0, USDC e DAI) por rede. O patrimônio consolidado apresenta quantidades por símbolo e estimativa em BRL/USD quando há cotação disponível. O histórico depende dos exploradores integrados e pode não cobrir todas as redes. Saques ainda enviam somente moedas nativas; tokens ERC-20 não podem ser enviados por este formulário.</div>
 
           <div className="mt-8 border-t border-[#202b3c] pt-6">
             <h2 className="font-semibold">Alterar senha administrativa</h2>
