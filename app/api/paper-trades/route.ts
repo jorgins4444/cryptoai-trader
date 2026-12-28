@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { auditToken } from "@/lib/security/token-audit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,6 +62,8 @@ export async function POST(request:NextRequest) {
     return NextResponse.json({error:"Rede, token ou montante inválido. Limite: US$ 1 a US$ 5.000."},{status:400});
   try{
     const pair=await latestPair(chainId,tokenAddress,body.pairAddress);
+    const audit=await auditToken({chainId,tokenAddress,pairAddress:body.pairAddress});
+    if(audit.status!=="approved") return NextResponse.json({error:"Operação bloqueada pela auditoria de segurança. Consulte o relatório antes de continuar.",audit},{status:400});
     const price=Number(pair.priceUsd), nativePrice=Number(pair.priceNative);
     const liquidity=Number(pair.liquidity?.usd??0);
     const quoteSymbol=String(pair.quoteToken?.symbol??"USD").toUpperCase();
@@ -74,7 +77,7 @@ export async function POST(request:NextRequest) {
       user_id:user.id,symbol:String(pair.baseToken?.symbol??"TOKEN").slice(0,30),token_name:String(pair.baseToken?.name??"").slice(0,100),
       chain_id:chainId,token_address:tokenAddress,pair_address:pair.pairAddress??null,quote_symbol:String(pair.quoteToken?.symbol??"USD").slice(0,20),
       entry_price_usd:price,quantity,invested_amount_usd:amountUsd,invested_amount_quote:quoteAmount,quote_price_usd:quotePriceUsd,
-      current_price_usd:price,status:"open",strategy:"GLM paper trade",metadata:{source:"DEX Screener",pairUrl:pair.url??null,liquidityUsd:liquidity},
+      current_price_usd:price,status:"open",strategy:"GLM paper trade",metadata:{source:"DEX Screener",pairUrl:pair.url??null,liquidityUsd:liquidity,securityAudit:audit},
       last_price_at:new Date().toISOString()
     }).select("*").single();
     if(error) return NextResponse.json({error:error.message},{status:500});
