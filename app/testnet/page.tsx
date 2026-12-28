@@ -28,6 +28,7 @@ export default function TestnetPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [copiedAddress, setCopiedAddress] = useState(false);
 
   const connect = useCallback(async () => {
     setError(""); setNotice("");
@@ -89,6 +90,21 @@ export default function TestnetPage() {
             <div className="flex gap-2"><button onClick={connect} className="rounded-xl bg-emerald-400 px-4 py-2 text-sm font-bold text-slate-950">{address ? "Reconectar" : "Conectar MetaMask"}</button><button onClick={() => void refresh()} disabled={!address || loading} className="rounded-xl border border-slate-700 p-2 disabled:opacity-40" aria-label="Atualizar saldos"><RefreshCw size={17} className={loading ? "animate-spin" : ""}/></button></div>
           </div>
           {error && <p className="mt-3 text-sm text-rose-300">{error}</p>}{notice && <p className="mt-3 text-sm text-emerald-300">{notice}</p>}
+        </section>
+        <section className="mb-6 rounded-2xl border border-blue-400/30 bg-blue-400/5 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><p className="text-xs font-bold tracking-wider text-blue-300">CIRCLE · TESTNET USDC</p><h2 className="mt-1 text-lg font-semibold">Solicitar USDC de teste</h2><p className="mt-1 text-sm text-slate-300">Use sua carteira conectada para receber USDC fictício diretamente na testnet.</p></div>
+            <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl bg-blue-400 px-4 py-2 text-sm font-bold text-slate-950">Abrir Circle Faucet <ExternalLink size={14}/></a>
+          </div>
+          <div className="mt-4 rounded-xl bg-slate-950/70 p-3">
+            <p className="text-xs text-slate-400">Endereço público para colar no faucet</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <code className="break-all text-xs text-slate-200">{address || "Conecte a MetaMask acima para exibir seu endereço."}</code>
+              <button disabled={!address} onClick={async () => { try { await navigator.clipboard.writeText(address); setCopiedAddress(true); window.setTimeout(() => setCopiedAddress(false), 1800); } catch { setError("Não foi possível copiar. Selecione o endereço e copie manualmente."); } }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs disabled:opacity-40">{copiedAddress ? "Copiado!" : "Copiar endereço"}</button>
+            </div>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">No Circle Faucet: selecione USDC, escolha uma rede compatível (Ethereum Sepolia, Arbitrum Sepolia, Avalanche Fuji, Base Sepolia, OP Sepolia ou Polygon Amoy), cole o endereço acima e solicite. A Circle informa limite de 20 USDC por endereço e por blockchain a cada 2 horas. BNB Testnet não está entre as redes de USDC confirmadas nesta integração. O faucet não exige conectar a carteira nem compartilhar sua frase-semente.</p>
+          <p className="mt-2 text-xs text-amber-200">O envio é concluído no site da Circle, após a sua confirmação. O CryptoAI não solicita nem envia tokens em seu nome.</p>
         </section>
         <div className="mb-3 flex items-center gap-2"><Activity size={18} className="text-emerald-300"/><h2 className="font-semibold">Redes testnet EVM</h2></div>
         <div className="grid gap-3 md:grid-cols-2">
