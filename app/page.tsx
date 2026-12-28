@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, ArrowDownRight, ArrowUpRight, BrainCircuit, ChartNoAxesCombined, CircleAlert, Clock3, Database, ExternalLink, Layers3, RefreshCw, Search, ShieldCheck, Wallet } from "lucide-react";
+import { Activity, BrainCircuit, ChartNoAxesCombined, CircleAlert, Clock3, Database, ExternalLink, Layers3, RefreshCw, Search, ShieldCheck, Wallet } from "lucide-react";
 import { CHAINS, type ChainId } from "@/lib/chains";
 import type { MarketPair } from "@/lib/market";
 
