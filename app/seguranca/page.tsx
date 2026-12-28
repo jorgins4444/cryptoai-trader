@@ -51,7 +51,7 @@ export default function SecurityPage() {
       const chainId = Number.parseInt(chainHex, 16);
       if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Não foi possível identificar a rede EVM.");
 
-      const challengeResponse = await fetch("/api/wallet/challenge", { method: "POST" });
+      const challengeResponse = await fetch("/api/wallet/challenge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId }) });
       const challenge = await challengeResponse.json();
       if (!challengeResponse.ok) throw new Error(challenge.error ?? "Falha ao iniciar verificação.");
       const signature = await window.ethereum.request({
