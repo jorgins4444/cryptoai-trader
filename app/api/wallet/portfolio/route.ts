@@ -32,7 +32,7 @@ const TOKENS: Record<number, { symbol: string; name: string; address: `0x${strin
     { symbol: "DAI", name: "Dai", address: "0x1AF3F329e8BE154074D8769D1FFa4eE058B1DBc3", decimals: 18 },
   ],
   137: [
-    { symbol: "USDT", name: "Tether USD", address: "0xc2132D05D31c914a87C6611C10748AaCbA", decimals: 6 },
+    { symbol: "USDT", name: "Tether USD", address: "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", decimals: 6 },
     { symbol: "USDC", name: "USD Coin", address: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", decimals: 6 },
     { symbol: "DAI", name: "Dai", address: "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063", decimals: 18 },
   ],
@@ -42,12 +42,11 @@ const TOKENS: Record<number, { symbol: string; name: string; address: `0x${strin
     { symbol: "DAI", name: "Dai", address: "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1", decimals: 18 },
   ],
   10: [
-    { symbol: "USDT", name: "Tether USD", address: "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58", decimals: 6 },
+    { symbol: "USDT0", name: "Tether USDT0", address: "0x01bFF41798a0BcF287b996046Ca68b395DbC1071", decimals: 6 },
     { symbol: "USDC", name: "USD Coin", address: "0x0b2c639c533813f4aa9d7837caf62653d097ff85", decimals: 6 },
     { symbol: "DAI", name: "Dai", address: "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1", decimals: 18 },
   ],
   8453: [
-    { symbol: "USDT", name: "Tether USD", address: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", decimals: 6 },
     { symbol: "USDC", name: "USD Coin", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", decimals: 6 },
     { symbol: "DAI", name: "Dai", address: "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb", decimals: 18 },
   ],
