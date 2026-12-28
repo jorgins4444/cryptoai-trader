@@ -7,11 +7,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const EXPLORERS = [
-  { chainId: 1, name: "Ethereum", symbol: "ETH", base: "https://eth.blockscout.com" },
+  { chainId: 1, name: "Ethereum", symbol: "ETH", mode: "routescan", base: "https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api" },
   { chainId: 137, name: "Polygon", symbol: "POL", base: "https://polygon.blockscout.com" },
   { chainId: 42161, name: "Arbitrum One", symbol: "ETH", base: "https://arbitrum.blockscout.com" },
   { chainId: 10, name: "Optimism", symbol: "ETH", base: "https://optimism.blockscout.com" },
   { chainId: 8453, name: "Base", symbol: "ETH", base: "https://base.blockscout.com" },
+  { chainId: 43114, name: "Avalanche C-Chain", symbol: "AVAX", mode: "routescan", base: "https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api" },
 ];
 
 type ExplorerItem = {
@@ -24,14 +25,20 @@ type ExplorerItem = {
   total?: { value?: string };
   token?: { symbol?: string; name?: string; decimals?: string };
   type?: string;
+  timeStamp?: string;
+  tokenSymbol?: string;
+  tokenName?: string;
+  tokenDecimal?: string;
 };
 
 async function readItems(url: string): Promise<ExplorerItem[]> {
   try {
     const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000), headers: { accept: "application/json" } });
     if (!response.ok) return [];
-    const payload = await response.json() as { items?: ExplorerItem[] };
-    return Array.isArray(payload.items) ? payload.items : [];
+    const payload = await response.json() as { items?: ExplorerItem[]; result?: ExplorerItem[]; status?: string };
+    if (Array.isArray(payload.items)) return payload.items;
+    if (payload.status === "1" && Array.isArray(payload.result)) return payload.result;
+    return [];
   } catch {
     return [];
   }
@@ -52,10 +59,13 @@ export async function GET(request: NextRequest) {
   if (error || !linked) return NextResponse.json({ error: "Carteira não vinculada a esta conta." }, { status: 403 });
 
   const perNetwork = await Promise.all(EXPLORERS.map(async (network) => {
-    const [nativeItems, tokenItems] = await Promise.all([
-      readItems(`${network.base}/api/v2/addresses/${address}/transactions`),
-      readItems(`${network.base}/api/v2/addresses/${address}/token-transfers`),
-    ]);
+    const nativeUrl = network.mode === "routescan"
+      ? `${network.base}?module=account&action=txlist&address=${address}&startblock=0&endblock=99999999&page=1&offset=50&sort=desc`
+      : `${network.base}/api/v2/addresses/${address}/transactions`;
+    const tokenUrl = network.mode === "routescan"
+      ? `${network.base}?module=account&action=tokentx&address=${address}&startblock=0&endblock=99999999&page=1&offset=50&sort=desc`
+      : `${network.base}/api/v2/addresses/${address}/token-transfers`;
+    const [nativeItems, tokenItems] = await Promise.all([readItems(nativeUrl), readItems(tokenUrl)]);
     const native = nativeItems.map((item) => ({
       chainId: network.chainId, network: network.name, kind: "native",
       hash: item.hash ?? item.transaction_hash ?? "", timestamp: item.timestamp ?? null,
@@ -81,7 +91,7 @@ export async function GET(request: NextRequest) {
     address,
     items,
     networks: perNetwork.map(({ chainId, network, supported }) => ({ chainId, network, supported })),
-    unsupportedNetworks: [{ chainId: 56, network: "BNB Smart Chain", reason: "Explorador compatível ainda não configurado" }, { chainId: 43114, network: "Avalanche C-Chain", reason: "Explorador compatível ainda não configurado" }],
+    unsupportedNetworks: [{ chainId: 56, network: "BNB Smart Chain", reason: "API pública compatível não disponível no momento" }],
     updatedAt: new Date().toISOString(),
   }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
