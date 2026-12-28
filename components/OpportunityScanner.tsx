@@ -11,6 +11,7 @@ type Opportunity = {
   liquidity?: { usd?: number }; opportunityScore: number; signals: string[];
 };
 type ResponseData = { opportunities?: Opportunity[]; error?: string; fetchedAt?: string };
+type AuditReport = { status: "approved" | "blocked" | "inconclusive"; score: number | null; riskLevel: string; summary: string; providers: string[]; findings: {level:string;code:string;message:string}[] };
 type AiPlan = {
   provider?: string; model?: string; decision?: string; error?: string; summary?: string;
   confidence?: number; reasons?: string[]; risks?: string[]; missingData?: string[];
@@ -30,6 +31,8 @@ export default function OpportunityScanner() {
   const [analyzing, setAnalyzing] = useState(false);
   const [aiError, setAiError] = useState("");
   const [plan, setPlan] = useState<AiPlan | null>(null);\n  const [opening, setOpening] = useState(false);\n  const [openMessage, setOpenMessage] = useState("");
+  const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
+  const [auditing, setAuditing] = useState(false);
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -118,9 +121,9 @@ export default function OpportunityScanner() {
             <div><p className="mb-1 text-xs font-semibold text-slate-300">Dados ainda necessários</p><ul className="list-disc space-y-1 pl-4 text-xs text-slate-300">{(plan.missingData??[]).map((v,i)=><li key={i}>{v}</li>)}</ul></div>
           </div>
           {plan.decision === "BUY_CANDIDATE" && plan.selected && <button onClick={() => void openPaperTrade()} disabled={opening} className="mt-4 mr-3 rounded-lg bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{opening ? "Abrindo posição..." : "Abrir posição simulada"}</button>}
-          {openMessage && <p className="mt-3 text-xs text-emerald-200">{openMessage}</p>}
+          {auditReport && <div className={`mt-3 rounded-lg border p-3 text-xs ${auditReport.status === "approved" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-rose-400/30 bg-rose-400/5 text-rose-100"}`}><div className="font-semibold">Auditoria: {auditReport.status === "approved" ? "Aprovada para simulação" : auditReport.status === "blocked" ? "Reprovada — operação bloqueada" : "Inconclusiva — operação bloqueada"} · Score {auditReport.score ?? "N/D"}/100</div><p className="mt-1">{auditReport.summary}</p><p className="mt-1 text-slate-300">Fontes: {auditReport.providers.join(", ") || "Nenhuma"}</p>{auditReport.findings.map((f,i)=><p key={i} className="mt-1">• [{f.level.toUpperCase()}] {f.message}</p>)}</div>}{openMessage && <p className="mt-3 text-xs text-emerald-200">{openMessage}</p>}
           {plan.selected?.url && <a href={plan.selected.url} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-xs text-emerald-300 hover:underline">Abrir par no DEX Screener <ExternalLink size={12}/></a>}
-          <div className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100"><ShieldAlert size={14} className="mr-1 inline"/> Apenas plano analítico: nenhuma ordem foi criada ou executada. A cotação é indicativa, não há auditoria independente nem validação de slippage/rota; negociação real permanece bloqueada e exigirá revisão humana.</div>
+          <div className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100"><ShieldAlert size={14} className="mr-1 inline"/> A auditoria automática é uma triagem baseada em provedores externos, não uma auditoria formal de código. A aprovação não garante que o token possa ser vendido nem valida slippage/MEV. A abertura de posições reais permanece bloqueada.</div>
         </div>}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#202b3c] px-5 py-3 text-[11px] text-slate-500"><span className="flex items-center gap-1"><Activity size={12}/> Score heurístico experimental; não é recomendação de compra.</span><span>{updated ? "Última leitura " + new Date(updated).toLocaleTimeString("pt-BR") : "Sem leitura"} · {auto ? "atualização automática ativa" : "atualização manual"}</span></div>
