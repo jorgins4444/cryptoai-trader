@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowDownToLine, ArrowUpFromLine, Copy, ExternalLink, KeyRound, RefreshCw, ShieldCheck, Wallet, CheckCircle2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, ArrowDownToLine, ArrowUpFromLine, Copy, ExternalLink, KeyRound, RefreshCw, ShieldCheck, Wallet, AlertTriangle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isAddress, parseEther } from "viem";
 
@@ -32,7 +32,6 @@ const NETWORKS: NetworkConfig[] = [
   { chainId: 43114, name: "Avalanche C-Chain", symbol: "AVAX", rpc: "https://avalanche-c-chain-rpc.publicnode.com", explorer: "https://snowtrace.io", decimals: 18 },
 ];
 
-const shortAddress = (address: string) => address.length > 18 ? `${address.slice(0, 10)}…${address.slice(-8)}` : address;
 const numberFormat = (value: string, symbol: string) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 }).format(parsed)} ${symbol}` : `— ${symbol}`;
@@ -159,7 +158,7 @@ export default function SecurityPage() {
     let value: bigint;
     try {
       value = parseEther(amount);
-      if (value <= 0n) throw new Error("Valor precisa ser maior que zero.");
+      if (value <= BigInt(0)) throw new Error("Valor precisa ser maior que zero.");
     } catch (err) {
       setTransferError(err instanceof Error ? err.message : "Valor inválido.");
       return;
