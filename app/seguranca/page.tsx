@@ -188,7 +188,7 @@ export default function SecurityPage() {
       return;
     }
 
-    const selectedBalance = balances.find((item) => item.chainId === network.chainId);
+    const selectedBalance = portfolioNetworks.find((item) => item.chainId === network.chainId)?.native;
     if (selectedBalance?.balance && value > parseEther(selectedBalance.balance)) {
       setTransferError(`Saldo insuficiente em ${network.name}. Lembre-se de reservar saldo para a taxa de rede.`);
       return;
