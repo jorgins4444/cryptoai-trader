@@ -1,16 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, ExternalLink, RefreshCw, ShieldAlert, TrendingUp } from "lucide-react";
+import { Activity, ExternalLink, RefreshCw, ShieldAlert, TrendingUp, BrainCircuit } from "lucide-react";
 
 type Opportunity = {
   chainId?: string; dexId?: string; url?: string; pairAddress?: string; priceUsd?: string;
-  baseToken?: { name?: string; symbol?: string }; quoteToken?: { symbol?: string };
+  baseToken?: { address?: string; name?: string; symbol?: string }; quoteToken?: { symbol?: string };
   priceChange?: { m5?: number; h1?: number; h6?: number; h24?: number };
   volume?: { h1?: number; h24?: number }; txns?: { h1?: { buys?: number; sells?: number } };
   liquidity?: { usd?: number }; opportunityScore: number; signals: string[];
 };
 type ResponseData = { opportunities?: Opportunity[]; error?: string; fetchedAt?: string };
+type AiPlan = {
+  provider?: string; model?: string; decision?: string; error?: string; summary?: string;
+  confidence?: number; reasons?: string[]; risks?: string[]; missingData?: string[];
+  selected?: { symbol?: string; name?: string; chainId?: string; priceUsd?: number; amountUsd?: number; estimatedQuantity?: number; liquidityUsd?: number; volume1hUsd?: number; opportunityScore?: number; url?: string; tokenAddress?: string };
+  guardrails?: { liveTradingEnabled?: boolean; transactionExecuted?: boolean; humanApprovalRequired?: boolean };
+};
 const usd = (v?: number) => v == null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 }).format(v);
 const change = (v?: number) => v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
 
@@ -20,6 +26,10 @@ export default function OpportunityScanner() {
   const [error, setError] = useState("");
   const [updated, setUpdated] = useState("");
   const [auto, setAuto] = useState(true);
+  const [amountUsd, setAmountUsd] = useState("25");
+  const [analyzing, setAnalyzing] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [plan, setPlan] = useState<AiPlan | null>(null);
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -32,6 +42,24 @@ export default function OpportunityScanner() {
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!auto) return; const timer = window.setInterval(() => void load(), 60000); return () => window.clearInterval(timer); }, [auto, load]);
+
+  const analyzeBest = async () => {
+    const amount = Number(amountUsd);
+    if (!Number.isFinite(amount) || amount < 1 || amount > 5000) { setAiError("Informe um montante entre US$ 1 e US$ 5.000."); return; }
+    if (!items.length) { setAiError("Atualize o radar antes de solicitar a análise."); return; }
+    setAnalyzing(true); setAiError(""); setPlan(null);
+    try {
+      const response = await fetch("/api/ai/opportunity", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ opportunities: items.slice(0, 25), amountUsd: amount }),
+      });
+      const data = await response.json() as AiPlan;
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível analisar as oportunidades.");
+      setPlan(data);
+    } catch (e) { setAiError(e instanceof Error ? e.message : "Falha na análise da IA."); }
+    finally { setAnalyzing(false); }
+  };
+
   return (
     <section className="mb-6 overflow-hidden rounded-2xl border border-emerald-400/20 bg-[#101622]/90">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202b3c] px-5 py-4">
@@ -53,6 +81,33 @@ export default function OpportunityScanner() {
         {!loading && items.length===0 && <tr><td colSpan={11} className="px-4 py-10 text-center text-slate-500">Aguardando tokens e pares elegíveis do provedor.</td></tr>}
         {loading && items.length===0 && <tr><td colSpan={11} className="px-4 py-10 text-center text-slate-400">Buscando novos perfis e liquidez...</td></tr>}
         </tbody></table></div>
+      <div className="border-t border-[#202b3c] p-5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div><div className="flex items-center gap-2 font-semibold text-emerald-200"><BrainCircuit size={17}/> Análise de oportunidade pelo GLM</div><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400">A IA compara os pares, aplica filtros mínimos de liquidez e volume e seleciona um candidato ou recomenda aguardar.</p></div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-xs text-slate-400">Montante simulado (USD)<input type="number" min="1" max="5000" step="1" value={amountUsd} onChange={(e)=>setAmountUsd(e.target.value)} className="mt-1 block w-36 rounded-lg border border-[#344155] bg-[#0b111b] px-3 py-2 text-sm text-white"/></label>
+            <button onClick={()=>void analyzeBest()} disabled={analyzing || loading || items.length===0} className="flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50"><BrainCircuit size={16}/>{analyzing ? "Analisando..." : "Encontrar melhor oportunidade"}</button>
+          </div>
+        </div>
+        {aiError && <p className="mt-3 rounded-lg border border-rose-400/20 p-3 text-sm text-rose-200">{aiError}</p>}
+        {plan && <div className="mt-4 rounded-xl border border-emerald-400/20 bg-[#0b111b] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-semibold text-white">Resultado da análise: {plan.decision === "BUY_CANDIDATE" ? "Candidato para revisão" : plan.decision === "AVOID" ? "Evitar" : plan.decision === "NO_TRADE" ? "Nenhuma operação" : "Aguardar"}</div><span className="rounded-full border border-slate-700 px-2 py-1 text-xs text-slate-300">Confiança informada pela IA: {plan.confidence ?? 0}%</span></div>
+          <p className="mt-2 text-sm leading-6 text-slate-300">{plan.summary}</p>
+          {plan.selected && <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div><p className="text-[11px] text-slate-500">Ativo escolhido</p><p className="font-semibold text-emerald-200">{plan.selected.symbol} · {plan.selected.chainId}</p></div>
+            <div><p className="text-[11px] text-slate-500">Preço observado</p><p className="font-mono text-sm">{usd(plan.selected.priceUsd)}</p></div>
+            <div><p className="text-[11px] text-slate-500">Valor estimado</p><p className="font-mono text-sm">{usd(plan.selected.amountUsd)}</p></div>
+            <div><p className="text-[11px] text-slate-500">Quantidade estimada</p><p className="font-mono text-sm">{plan.selected.estimatedQuantity?.toLocaleString("en-US",{maximumSignificantDigits:8}) ?? "—"} {plan.selected.symbol}</p></div>
+          </div>}
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            <div><p className="mb-1 text-xs font-semibold text-emerald-200">Fatores favoráveis</p><ul className="list-disc space-y-1 pl-4 text-xs text-slate-300">{(plan.reasons??[]).map((v,i)=><li key={i}>{v}</li>)}</ul></div>
+            <div><p className="mb-1 text-xs font-semibold text-amber-200">Riscos</p><ul className="list-disc space-y-1 pl-4 text-xs text-slate-300">{(plan.risks??[]).map((v,i)=><li key={i}>{v}</li>)}</ul></div>
+            <div><p className="mb-1 text-xs font-semibold text-slate-300">Dados ainda necessários</p><ul className="list-disc space-y-1 pl-4 text-xs text-slate-300">{(plan.missingData??[]).map((v,i)=><li key={i}>{v}</li>)}</ul></div>
+          </div>
+          {plan.selected?.url && <a href={plan.selected.url} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-xs text-emerald-300 hover:underline">Abrir par no DEX Screener <ExternalLink size={12}/></a>}
+          <div className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100"><ShieldAlert size={14} className="mr-1 inline"/> Apenas plano analítico: nenhuma ordem foi criada ou executada. A cotação é indicativa, não há auditoria independente nem validação de slippage/rota; negociação real permanece bloqueada e exigirá revisão humana.</div>
+        </div>}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#202b3c] px-5 py-3 text-[11px] text-slate-500"><span className="flex items-center gap-1"><Activity size={12}/> Score heurístico experimental; não é recomendação de compra.</span><span>{updated ? "Última leitura " + new Date(updated).toLocaleTimeString("pt-BR") : "Sem leitura"} · {auto ? "atualização automática ativa" : "atualização manual"}</span></div>
       <div className="flex items-start gap-2 px-5 pb-4 text-[11px] leading-relaxed text-amber-200/80"><ShieldAlert size={14} className="mt-0.5 shrink-0"/> Tokens com pouca liquidez, concentração, honeypot ou risco de contrato podem aparecer no radar. O score apenas ordena sinais públicos e não substitui auditoria nem garante que uma operação possa ser executada.</div>
     </section>
