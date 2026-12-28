@@ -7,11 +7,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const EXPLORERS = [
-  { chainId: 1, name: "Ethereum", base: "https://eth.blockscout.com" },
-  { chainId: 137, name: "Polygon", base: "https://polygon.blockscout.com" },
-  { chainId: 42161, name: "Arbitrum One", base: "https://arbitrum.blockscout.com" },
-  { chainId: 10, name: "Optimism", base: "https://optimism.blockscout.com" },
-  { chainId: 8453, name: "Base", base: "https://base.blockscout.com" },
+  { chainId: 1, name: "Ethereum", symbol: "ETH", base: "https://eth.blockscout.com" },
+  { chainId: 137, name: "Polygon", symbol: "POL", base: "https://polygon.blockscout.com" },
+  { chainId: 42161, name: "Arbitrum One", symbol: "ETH", base: "https://arbitrum.blockscout.com" },
+  { chainId: 10, name: "Optimism", symbol: "ETH", base: "https://optimism.blockscout.com" },
+  { chainId: 8453, name: "Base", symbol: "ETH", base: "https://base.blockscout.com" },
 ];
 
 type ExplorerItem = {
@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
       chainId: network.chainId, network: network.name, kind: "native",
       hash: item.hash ?? item.transaction_hash ?? "", timestamp: item.timestamp ?? null,
       from: item.from?.hash ?? "", to: item.to?.hash ?? "",
-      value: item.value ?? "0", symbol: "moeda nativa",
+      value: item.value ?? "0", symbol: network.symbol, decimals: 18,
     }));
     const tokens = tokenItems.map((item) => ({
       chainId: network.chainId, network: network.name, kind: "token",
