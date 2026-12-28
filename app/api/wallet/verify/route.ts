@@ -65,7 +65,6 @@ export async function POST(request: Request) {
     .select("id, user_id")
     .eq("chain_id", chainId)
     .eq("address", normalized)
-    .is("revoked_at", null)
     .maybeSingle();
 
   if (lookupError) return NextResponse.json({ error: "Falha ao consultar autorização existente." }, { status: 500 });
