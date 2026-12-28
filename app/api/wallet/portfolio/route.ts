@@ -110,5 +110,36 @@ export async function GET(request: NextRequest) {
     for (const token of network.tokens) if (token.balance !== null) totals[token.symbol] = (totals[token.symbol] ?? 0) + Number(token.balance);
   }
 
-  return NextResponse.json({ address, networks, totals, updatedAt: new Date().toISOString() }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  const coinIds = "ethereum,binancecoin,polygon-ecosystem-token,avalanche-2,tether,usd-coin,dai";
+  let prices: Record<string, { usd?: number; brl?: number }> = {};
+  try {
+    const priceResponse = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${coinIds}&vs_currencies=usd,brl`, {
+      cache: "no-store", signal: AbortSignal.timeout(5000),
+    });
+    if (priceResponse.ok) prices = await priceResponse.json() as typeof prices;
+  } catch {
+    prices = {};
+  }
+
+  const priceIds: Record<string, string> = {
+    ETH: "ethereum", BNB: "binancecoin", POL: "polygon-ecosystem-token",
+    AVAX: "avalanche-2", USDT: "tether", USDT0: "tether", USDC: "usd-coin", DAI: "dai",
+  };
+  let estimatedUsd = 0;
+  let estimatedBrl = 0;
+  let pricedAssets = 0;
+  for (const [symbol, quantity] of Object.entries(totals)) {
+    const price = prices[priceIds[symbol]];
+    if (price?.usd !== undefined && price?.brl !== undefined) {
+      estimatedUsd += quantity * price.usd;
+      estimatedBrl += quantity * price.brl;
+      pricedAssets += 1;
+    }
+  }
+
+  return NextResponse.json({
+    address, networks, totals,
+    valuation: pricedAssets ? { usd: estimatedUsd, brl: estimatedBrl, pricedAssets, updatedAt: new Date().toISOString() } : null,
+    updatedAt: new Date().toISOString(),
+  }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
