@@ -16,7 +16,8 @@ declare global {
 }
 
 type LinkedWallet = { id: string; address: string; chain_id: number; label: string; created_at: string };
-type NetworkBalance = { chainId: number; name: string; symbol: string; balance: string | null; status: "ok" | "unavailable" };
+type PortfolioNetwork = { chainId: number; name: string; explorer: string; status: "ok" | "unavailable"; native: { symbol: string; name: string; balance: string | null }; tokens: { symbol: string; name: string; address: string; balance: string | null; decimals: number; status: "ok" | "unavailable" }[] };
+type HistoryItem = { chainId: number; network: string; kind: "native" | "token"; hash: string; timestamp: string | null; from: string; to: string; value: string; symbol: string; tokenName?: string; decimals?: number };
 type NetworkConfig = {
   chainId: number; name: string; symbol: string; rpc: string; explorer: string;
   decimals: number;
@@ -50,7 +51,11 @@ export default function SecurityPage() {
   const [walletSuccess, setWalletSuccess] = useState("");
   const [wallets, setWallets] = useState<LinkedWallet[]>([]);
   const [selectedAddress, setSelectedAddress] = useState("");
-  const [balances, setBalances] = useState<NetworkBalance[]>([]);
+  const [portfolioNetworks, setPortfolioNetworks] = useState<PortfolioNetwork[]>([]);
+  const [portfolioTotals, setPortfolioTotals] = useState<Record<string, number>>({});
+  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [historyUnsupported, setHistoryUnsupported] = useState<{ chainId: number; network: string; reason: string }[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [balanceLoading, setBalanceLoading] = useState(false);
   const [balanceUpdated, setBalanceUpdated] = useState("");
   const [walletAction, setWalletAction] = useState<"deposit" | "withdraw" | null>(null);
@@ -66,15 +71,32 @@ export default function SecurityPage() {
     setBalanceLoading(true);
     setWalletError("");
     try {
-      const response = await fetch(`/api/wallet/balances?address=${encodeURIComponent(address)}`, { cache: "no-store" });
+      const response = await fetch(`/api/wallet/portfolio?address=${encodeURIComponent(address)}`, { cache: "no-store" });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Não foi possível consultar os saldos.");
-      setBalances(result.balances ?? []);
+      if (!response.ok) throw new Error(result.error ?? "Não foi possível consultar o portfólio.");
+      setPortfolioNetworks(result.networks ?? []);
+      setPortfolioTotals(result.totals ?? {});
       setBalanceUpdated(result.updatedAt ?? new Date().toISOString());
     } catch (err) {
       setWalletError(err instanceof Error ? err.message : "Falha ao consultar saldos.");
     } finally {
       setBalanceLoading(false);
+    }
+  }
+
+  async function loadHistory(address: string) {
+    if (!address) return;
+    setHistoryLoading(true);
+    try {
+      const response = await fetch(`/api/wallet/history?address=${encodeURIComponent(address)}`, { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Não foi possível carregar o histórico.");
+      setHistoryItems(result.items ?? []);
+      setHistoryUnsupported(result.unsupportedNetworks ?? []);
+    } catch (err) {
+      setWalletError(err instanceof Error ? err.message : "Falha ao carregar histórico.");
+    } finally {
+      setHistoryLoading(false);
     }
   }
 
@@ -87,10 +109,10 @@ export default function SecurityPage() {
       if (items.length) {
         const address = selectedAddress || items[0].address;
         setSelectedAddress(address);
-        await loadBalances(address);
+        await Promise.all([loadBalances(address), loadHistory(address)]);
       } else {
         setSelectedAddress("");
-        setBalances([]);
+        setPortfolioNetworks([]);\n        setPortfolioTotals({});\n        setHistoryItems([]);
       }
     } else {
       setWalletError(result.error ?? "Não foi possível consultar as carteiras.");
@@ -126,7 +148,7 @@ export default function SecurityPage() {
       setSelectedAddress(verified.address);
       setWalletSuccess(`Carteira ${verified.address} vinculada à conta administrativa.`);
       await loadWallets();
-      await loadBalances(verified.address);
+      await Promise.all([loadBalances(verified.address), loadHistory(verified.address)]);
     } catch (err) {
       setWalletError(err instanceof Error ? err.message : "Falha ao conectar a carteira.");
     } finally {
@@ -202,7 +224,7 @@ export default function SecurityPage() {
       setTransferSuccess(`Transação enviada à rede. Hash: ${hash}`);
       setAmount("");
       setDestination("");
-      await loadBalances(selectedAddress);
+      await Promise.all([loadBalances(selectedAddress), loadHistory(selectedAddress)]);
     } catch (err) {
       setTransferError(err instanceof Error ? err.message : "A MetaMask não concluiu a transação.");
     } finally {
@@ -258,7 +280,7 @@ export default function SecurityPage() {
               <div><h2 className="font-semibold">Central de carteiras</h2><p className="mt-1 text-xs text-slate-400">MetaMask e carteiras compatíveis com EVM</p></div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void connectMetaMask()} disabled={walletLoading} className="flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-[#062015] hover:bg-emerald-300 disabled:opacity-50"><Wallet size={16}/>{walletLoading ? "Aguardando assinatura..." : "Conectar MetaMask"}</button>
-                <button type="button" onClick={() => selectedAddress && void loadBalances(selectedAddress)} disabled={balanceLoading || !selectedAddress} className="flex items-center gap-2 rounded-xl border border-[#29364a] px-3 py-2.5 text-sm text-slate-300 hover:bg-white/5 disabled:opacity-50"><RefreshCw size={15} className={balanceLoading ? "animate-spin" : ""}/> Atualizar saldos</button>
+                <button type="button" onClick={() => selectedAddress && void Promise.all([loadBalances(selectedAddress), loadHistory(selectedAddress)])} disabled={balanceLoading || !selectedAddress} className="flex items-center gap-2 rounded-xl border border-[#29364a] px-3 py-2.5 text-sm text-slate-300 hover:bg-white/5 disabled:opacity-50"><RefreshCw size={15} className={balanceLoading ? "animate-spin" : ""}/> Atualizar saldos</button>
               </div>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-slate-400">A assinatura de vínculo apenas comprova a posse da carteira. Ela não movimenta ativos nem concede aprovações a contratos.</p>
@@ -278,13 +300,25 @@ export default function SecurityPage() {
                 <div><h3 className="font-semibold">Redes e saldos</h3><p className="mt-1 text-xs text-slate-500">Saldo da moeda nativa em cada rede compatível com EVM.</p></div>
                 <span className="text-[11px] text-slate-500">{balanceUpdated ? `Atualizado ${new Date(balanceUpdated).toLocaleTimeString("pt-BR")}` : "Aguardando consulta"}</span>
               </div>
+              <div className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-200">Patrimônio consolidado por ativo</div>
+                <p className="mt-1 text-[11px] text-slate-400">Soma das quantidades encontradas nas redes consultadas. Não é uma avaliação em reais ou dólares.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  {Object.entries(portfolioTotals).map(([symbol, total]) => <div key={symbol} className="rounded-lg border border-[#29364a] bg-[#0b111c] p-3"><div className="text-[10px] text-slate-500">{symbol}</div><div className="mt-1 break-all text-sm font-semibold tabular-nums">{new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 }).format(total)}</div></div>)}
+                  {!Object.keys(portfolioTotals).length && <span className="text-xs text-slate-500">{balanceLoading ? "Consultando ativos..." : "Nenhum saldo encontrado nos ativos monitorados."}</span>}
+                </div>
+              </div>
               <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {NETWORKS.map((network) => {
-                  const item = balances.find((balance) => balance.chainId === network.chainId);
+                  const item = portfolioNetworks.find((balance) => balance.chainId === network.chainId);
                   return <div key={network.chainId} className="rounded-xl border border-[#29364a] bg-[#101622] p-3">
                     <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{network.name}</span><span className="text-[10px] text-slate-500">Chain {network.chainId}</span></div>
-                    <div className="mt-3 text-lg font-semibold tabular-nums">{balanceLoading && !item ? "Consultando..." : item?.status === "ok" && item.balance !== null ? numberFormat(item.balance, network.symbol) : "Indisponível"}</div>
-                    <div className="mt-1 text-[10px] text-slate-500">{item?.status === "ok" ? "RPC consultado" : "Falha ou consulta pendente"}</div>
+                    <div className="mt-3 text-base font-semibold tabular-nums">{balanceLoading && !item ? "Consultando..." : item?.native.balance !== null && item?.native.balance !== undefined ? numberFormat(item.native.balance, item.native.symbol) : "Indisponível"}</div>
+                    <div className="mt-2 space-y-1.5 border-t border-[#29364a] pt-2">
+                      {(item?.tokens ?? []).map((token) => <div key={token.address} className="flex items-center justify-between gap-2 text-xs"><span className="text-slate-400">{token.symbol}</span><span className="font-medium tabular-nums">{token.balance !== null ? numberFormat(token.balance, token.symbol) : "—"}</span></div>)}
+                      {!item?.tokens?.length && <div className="text-[10px] text-slate-500">{item?.status === "unavailable" ? "RPC indisponível" : "Tokens ainda não consultados"}</div>}
+                    </div>
+                    <div className="mt-2 text-[10px] text-slate-500">{item?.status === "ok" ? "Consulta on-chain" : "Falha ou consulta pendente"}</div>
                   </div>;
                 })}
               </div>
@@ -314,10 +348,27 @@ export default function SecurityPage() {
                 <div className="mt-4 flex flex-wrap gap-2"><button disabled={transferLoading || !amount || !destination} className="rounded-lg bg-amber-300 px-4 py-2.5 text-sm font-bold text-[#241600] disabled:opacity-50">{transferLoading ? "Aguardando MetaMask..." : "Continuar para MetaMask"}</button><button type="button" onClick={() => setWalletAction(null)} className="rounded-lg border border-[#29364a] px-4 py-2.5 text-sm text-slate-300">Fechar</button></div>
                 {transferSuccess && <a href={`${selectedNetwork.explorer}/tx/${transferSuccess.split("Hash: ")[1] ?? ""}`} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-xs text-emerald-300 hover:underline">Ver transação no explorador <ExternalLink size={12}/></a>}
               </form>}
+              <div className="mt-5 border-t border-[#29364a] pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Histórico de depósitos e movimentações</h3><span className="text-[11px] text-slate-500">{historyLoading ? "Atualizando..." : `${historyItems.length} movimentação(ões)`}</span></div>
+                <p className="mt-1 text-[11px] text-slate-500">Atividade on-chain identificada pelos exploradores compatíveis. O histórico pode não incluir todas as redes e transações internas.</p>
+                <div className="mt-3 space-y-2">
+                  {historyItems.map((item, index) => {
+                    const inbound = item.to.toLowerCase() === selectedAddress.toLowerCase();
+                    const amountValue = Number(item.value) / (10 ** (item.decimals ?? 18));
+                    const txNetwork = NETWORKS.find((network) => network.chainId === item.chainId);
+                    return <div key={`${item.chainId}-${item.hash}-${index}`} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#29364a] bg-[#101622] p-3">
+                      <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-semibold"><span className={inbound ? "text-emerald-300" : "text-amber-200"}>{inbound ? "Recebido" : "Enviado"}</span><span className="text-slate-500">· {item.network}</span><span className="text-slate-500">· {item.symbol}</span></div><div className="mt-1 break-all font-mono text-[10px] text-slate-500">{item.hash}</div><div className="mt-1 text-[10px] text-slate-500">{item.timestamp ? new Date(item.timestamp).toLocaleString("pt-BR") : "Data indisponível"}</div></div>
+                      <div className="text-right"><div className="text-sm font-semibold tabular-nums">{Number.isFinite(amountValue) ? new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 }).format(amountValue) : "—"} {item.symbol}</div><a href={`${txNetwork?.explorer ?? "https://eth.blockscout.com"}/tx/${item.hash}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[10px] text-emerald-300 hover:underline">Ver transação <ExternalLink size={10}/></a></div>
+                    </div>;
+                  })}
+                  {!historyLoading && !historyItems.length && <p className="rounded-lg border border-[#29364a] p-3 text-xs text-slate-500">Nenhuma movimentação localizada nos exploradores consultados.</p>}
+                </div>
+                {historyUnsupported.length > 0 && <p className="mt-3 text-[10px] leading-relaxed text-slate-500">Histórico ainda não integrado: {historyUnsupported.map((item) => item.network).join(", ")}. Os saldos dessas redes continuam disponíveis.</p>}
+              </div>
             </>}
           </section>
 
-          <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-100">A consulta mostra somente moedas nativas (ETH, BNB, POL, AVAX) e não inclui saldos de tokens ERC-20. Depósitos são recebimentos diretos no endereço. Saques nesta versão enviam apenas moeda nativa e exigem assinatura explícita na MetaMask. Sempre confira a rede antes de enviar.</div>
+          <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-100">A consulta inclui moedas nativas e uma seleção inicial de stablecoins ERC-20 (USDT/USDT0, USDC e DAI) por rede. O patrimônio consolidado soma quantidades por símbolo, sem converter para BRL/USD. O histórico depende dos exploradores integrados e pode não cobrir todas as redes. Saques ainda enviam somente moedas nativas; tokens ERC-20 não podem ser enviados por este formulário.</div>
 
           <div className="mt-8 border-t border-[#202b3c] pt-6">
             <h2 className="font-semibold">Alterar senha administrativa</h2>
