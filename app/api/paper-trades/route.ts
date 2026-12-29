@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { auditToken } from "@/lib/security/token-audit";
 
@@ -67,7 +68,8 @@ export async function POST(request:NextRequest) {
   const supabase=await createClient();
   const {data:{user}}=await supabase.auth.getUser();
   if(!user) return NextResponse.json({error:"Autenticação necessária."},{status:401});
-  let body:{chainId?:string;tokenAddress?:string;pairAddress?:string;amountUsd?:number;stopLossPct?:number;takeProfitPct?:number;maxDurationHours?:number};
+  if(user.app_metadata?.role!=="admin" || user.app_metadata?.must_change_password===true) return NextResponse.json({error:"Sessão administrativa necessária."},{status:403});
+  let body:{chainId?:string;tokenAddress?:string;pairAddress?:string;amountUsd?:number;stopLossPct?:number;takeProfitPct?:number;maxDurationHours?:number;approvalToken?:string};
   try{body=await request.json() as typeof body;}catch{return NextResponse.json({error:"JSON inválido."},{status:400});}
   const chainId=String(body.chainId??"").toLowerCase();
   const tokenAddress=String(body.tokenAddress??"").trim();
@@ -77,6 +79,18 @@ export async function POST(request:NextRequest) {
     return NextResponse.json({error:"Rede, token ou montante inválido. Limite: US$ 1 a US$ 5.000."},{status:400});
   if(!Number.isFinite(stopLossPct)||stopLossPct<1||stopLossPct>50||!Number.isFinite(takeProfitPct)||takeProfitPct<1||takeProfitPct>100||!Number.isFinite(maxDurationHours)||maxDurationHours<1||maxDurationHours>168)
     return NextResponse.json({error:"Defina stop-loss entre 1% e 50%, meta de lucro entre 1% e 100% e duração entre 1 e 168 horas."},{status:400});
+  try {
+    const secret=process.env.SUPABASE_SECRET_KEY;
+    const [payload,signature,...extra]=String(body.approvalToken??"").split(".");
+    if(!secret||!payload||!signature||extra.length) throw new Error("missing");
+    const expected=createHmac("sha256",secret).update(payload).digest();
+    const supplied=Buffer.from(signature,"base64url");
+    if(expected.length!==supplied.length||!timingSafeEqual(expected,supplied)) throw new Error("signature");
+    const approval=JSON.parse(Buffer.from(payload,"base64url").toString("utf8")) as {userId:string;chainId:string;tokenAddress:string;pairAddress:string;amountUsd:number;exp:number};
+    if(approval.userId!==user.id||approval.chainId!==chainId||approval.tokenAddress.toLowerCase()!==tokenAddress.toLowerCase()||String(approval.pairAddress).toLowerCase()!==String(body.pairAddress??"").toLowerCase()||approval.amountUsd!==amountUsd||!Number.isFinite(approval.exp)||approval.exp<Date.now()) throw new Error("expired");
+  } catch {
+    return NextResponse.json({error:"A aprovação da IA não é válida ou expirou. Execute uma nova análise com consenso GLM + Nemotron."},{status:403});
+  }
   try{
     const pair=await latestPair(chainId,tokenAddress,body.pairAddress);
     const audit=await auditToken({chainId,tokenAddress,pairAddress:body.pairAddress});
