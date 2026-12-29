@@ -86,8 +86,8 @@ export async function POST(request:NextRequest) {
     const expected=createHmac("sha256",secret).update(payload).digest();
     const supplied=Buffer.from(signature,"base64url");
     if(expected.length!==supplied.length||!timingSafeEqual(expected,supplied)) throw new Error("signature");
-    const approval=JSON.parse(Buffer.from(payload,"base64url").toString("utf8")) as {userId:string;chainId:string;tokenAddress:string;pairAddress:string;amountUsd:number;exp:number};
-    if(approval.userId!==user.id||approval.chainId!==chainId||approval.tokenAddress.toLowerCase()!==tokenAddress.toLowerCase()||String(approval.pairAddress).toLowerCase()!==String(body.pairAddress??"").toLowerCase()||approval.amountUsd!==amountUsd||!Number.isFinite(approval.exp)||approval.exp<Date.now()) throw new Error("expired");
+    const approval=JSON.parse(Buffer.from(payload,"base64url").toString("utf8")) as {userId:string;chainId:string;tokenAddress:string;pairAddress:string;exp:number};
+    if(approval.userId!==user.id||approval.chainId!==chainId||approval.tokenAddress.toLowerCase()!==tokenAddress.toLowerCase()||String(approval.pairAddress).toLowerCase()!==String(body.pairAddress??"").toLowerCase()||!Number.isFinite(approval.exp)||approval.exp<Date.now()) throw new Error("expired");
   } catch {
     return NextResponse.json({error:"A aprovação da IA não é válida ou expirou. Execute uma nova análise com consenso GLM + Nemotron."},{status:403});
   }
