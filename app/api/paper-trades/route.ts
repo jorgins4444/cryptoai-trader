@@ -38,7 +38,21 @@ export async function GET() {
   const refreshed = await Promise.all(rows.map(async t=>{
     const price=prices.get(`${t.chain_id}:${t.token_address}`);
     if(t.status==="open" && price) {
-      const {data:updated}=await supabase.from("paper_trades").update({current_price_usd:price,last_price_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",t.id).select("*").single();
+      const metadata = (t.metadata ?? {}) as Record<string, unknown>;
+      const risk = (metadata.aiTrader ?? {}) as { stopLossPct?: number; takeProfitPct?: number; maxDurationHours?: number };
+      const changePct = (price / Number(t.entry_price_usd) - 1) * 100;
+      const ageHours = (Date.now() - new Date(t.opened_at).getTime()) / 3600000;
+      const exitReason = typeof risk.stopLossPct === "number" && changePct <= -risk.stopLossPct
+        ? "STOP_LOSS"
+        : typeof risk.takeProfitPct === "number" && changePct >= risk.takeProfitPct
+          ? "TAKE_PROFIT"
+          : typeof risk.maxDurationHours === "number" && ageHours >= risk.maxDurationHours
+            ? "MAX_DURATION" : null;
+      const pnl = Number(t.quantity) * price - Number(t.invested_amount_usd);
+      const updatePayload = exitReason
+        ? {status:"closed",current_price_usd:price,realized_pnl_usd:pnl,closed_at:new Date().toISOString(),last_price_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{...metadata,aiTrader:{...risk,exitReason,closedAutomatically:true}}}
+        : {current_price_usd:price,last_price_at:new Date().toISOString(),updated_at:new Date().toISOString()};
+      const {data:updated}=await supabase.from("paper_trades").update(updatePayload).eq("id",t.id).eq("status","open").select("*").maybeSingle();
       if(updated) t=updated;
       else t.current_price_usd=price;
     }
@@ -53,13 +67,16 @@ export async function POST(request:NextRequest) {
   const supabase=await createClient();
   const {data:{user}}=await supabase.auth.getUser();
   if(!user) return NextResponse.json({error:"Autenticação necessária."},{status:401});
-  let body:{chainId?:string;tokenAddress?:string;pairAddress?:string;amountUsd?:number};
+  let body:{chainId?:string;tokenAddress?:string;pairAddress?:string;amountUsd?:number;stopLossPct?:number;takeProfitPct?:number;maxDurationHours?:number};
   try{body=await request.json() as typeof body;}catch{return NextResponse.json({error:"JSON inválido."},{status:400});}
   const chainId=String(body.chainId??"").toLowerCase();
   const tokenAddress=String(body.tokenAddress??"").trim();
   const amountUsd=Number(body.amountUsd);
+  const stopLossPct=Number(body.stopLossPct), takeProfitPct=Number(body.takeProfitPct), maxDurationHours=Number(body.maxDurationHours);
   if(!CHAINS.has(chainId)||!tokenAddress||tokenAddress.length>128||!Number.isFinite(amountUsd)||amountUsd<1||amountUsd>MAX_USD)
     return NextResponse.json({error:"Rede, token ou montante inválido. Limite: US$ 1 a US$ 5.000."},{status:400});
+  if(!Number.isFinite(stopLossPct)||stopLossPct<1||stopLossPct>50||!Number.isFinite(takeProfitPct)||takeProfitPct<1||takeProfitPct>100||!Number.isFinite(maxDurationHours)||maxDurationHours<1||maxDurationHours>168)
+    return NextResponse.json({error:"Defina stop-loss entre 1% e 50%, meta de lucro entre 1% e 100% e duração entre 1 e 168 horas."},{status:400});
   try{
     const pair=await latestPair(chainId,tokenAddress,body.pairAddress);
     const audit=await auditToken({chainId,tokenAddress,pairAddress:body.pairAddress});
@@ -77,7 +94,7 @@ export async function POST(request:NextRequest) {
       user_id:user.id,symbol:String(pair.baseToken?.symbol??"TOKEN").slice(0,30),token_name:String(pair.baseToken?.name??"").slice(0,100),
       chain_id:chainId,token_address:tokenAddress,pair_address:pair.pairAddress??null,quote_symbol:String(pair.quoteToken?.symbol??"USD").slice(0,20),
       entry_price_usd:price,quantity,invested_amount_usd:amountUsd,invested_amount_quote:quoteAmount,quote_price_usd:quotePriceUsd,
-      current_price_usd:price,status:"open",strategy:"GLM paper trade",metadata:{source:"DEX Screener",pairUrl:pair.url??null,liquidityUsd:liquidity,securityAudit:audit},
+      current_price_usd:price,status:"open",strategy:"NVIDIA AI managed paper trade",metadata:{source:"DEX Screener",pairUrl:pair.url??null,liquidityUsd:liquidity,securityAudit:audit,aiTrader:{enabled:true,mode:"paper",stopLossPct,takeProfitPct,maxDurationHours,exitReason:null,openedBy:"user-confirmed-ai-consensus"}},
       last_price_at:new Date().toISOString()
     }).select("*").single();
     if(error) return NextResponse.json({error:error.message},{status:500});
