@@ -15,7 +15,7 @@ type AuditReport = { status: "approved" | "blocked" | "inconclusive"; score: num
 type AiPlan = {
   provider?: string; model?: string; decision?: string; error?: string; summary?: string;
   confidence?: number; reasons?: string[]; risks?: string[]; missingData?: string[];
-  selected?: { pairAddress?: string; symbol?: string; name?: string; chainId?: string; priceUsd?: number; amountUsd?: number; estimatedQuantity?: number; liquidityUsd?: number; volume1hUsd?: number; opportunityScore?: number; url?: string; tokenAddress?: string };
+  selected?: { pairAddress?: string; symbol?: string; name?: string; quote?: string; chainId?: string; priceUsd?: number; amountUsd?: number; estimatedQuantity?: number; liquidityUsd?: number; volume1hUsd?: number; opportunityScore?: number; url?: string; tokenAddress?: string };
   guardrails?: { liveTradingEnabled?: boolean; transactionExecuted?: boolean; humanApprovalRequired?: boolean };
   consensus?: { bothAvailable?: boolean; agreement?: boolean; disagreement?: boolean; status?: string };
   analyses?: { provider: string; model: string; available: boolean; decision?: string | null; confidence?: number | null; summary?: string | null; reasons?: string[]; risks?: string[]; error?: string | null }[];
