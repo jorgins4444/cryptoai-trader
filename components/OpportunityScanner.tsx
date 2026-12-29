@@ -30,7 +30,9 @@ export default function OpportunityScanner() {
   const [amountUsd, setAmountUsd] = useState("25");
   const [analyzing, setAnalyzing] = useState(false);
   const [aiError, setAiError] = useState("");
-  const [plan, setPlan] = useState<AiPlan | null>(null);\n  const [opening, setOpening] = useState(false);\n  const [openMessage, setOpenMessage] = useState("");
+  const [plan, setPlan] = useState<AiPlan | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [openMessage, setOpenMessage] = useState("");
   const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
   const load = useCallback(async () => {
     setLoading(true); setError("");
