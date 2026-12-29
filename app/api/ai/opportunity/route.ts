@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
   const glm = glmResult.status === "fulfilled" ? glmResult.value : null;
   const nemotron = nemotronResult.status === "fulfilled" ? nemotronResult.value : null;
   const bothAvailable = Boolean(glm && nemotron);
-  const sameSelection = bothAvailable && glm!.decision === "BUY_CANDIDATE" && nemotron!.decision === "BUY_CANDIDATE" && Number.isInteger(glm!.selectedIndex) && glm!.selectedIndex === nemotron!.selectedIndex;
+  const sameSelection = bothAvailable && glm!.decision === "BUY_CANDIDATE" && nemotron!.decision === "BUY_CANDIDATE" && Number.isInteger(glm!.selectedIndex) && glm!.selectedIndex === nemotron!.selectedIndex && candidates.some((p) => p.index === glm!.selectedIndex);
   let decision: string = "WATCH";
   if (sameSelection) decision = "BUY_CANDIDATE";
   else if (bothAvailable && glm!.decision === "AVOID" && nemotron!.decision === "AVOID") decision = "AVOID";
