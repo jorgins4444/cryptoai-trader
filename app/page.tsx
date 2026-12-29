@@ -6,7 +6,8 @@ import { Activity, BrainCircuit, ChartNoAxesCombined, CircleAlert, Clock3, Datab
 import { createClient } from "@/lib/supabase/client";
 import { CHAINS, type ChainId } from "@/lib/chains";
 import type { MarketPair } from "@/lib/market";
-import OpportunityScanner from "@/components/OpportunityScanner";\nimport PaperTradingHistory from "@/components/PaperTradingHistory";
+import OpportunityScanner from "@/components/OpportunityScanner";
+import PaperTradingHistory from "@/components/PaperTradingHistory";
 
 type MarketResponse = { pairs?: MarketPair[]; error?: string; count?: number; fetchedAt?: string };
 
@@ -60,7 +61,8 @@ export default function Home() {
           </div>
         </header>
 
-        <OpportunityScanner />\n        <PaperTradingHistory />
+        <OpportunityScanner />
+        <PaperTradingHistory />
 
         <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric icon={<Activity size={18}/>} label="Pares encontrados" value={String(pairs.length)} detail="Busca atual" />
