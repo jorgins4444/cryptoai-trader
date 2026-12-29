@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
   const quantity = selected ? amountUsd / selected.priceUsd : null;
   const approvalToken = selected && process.env.SUPABASE_SECRET_KEY
     ? (() => {
-        const payload = Buffer.from(JSON.stringify({ userId:user.id, chainId:selected.chainId, tokenAddress:selected.tokenAddress, pairAddress:selected.pairAddress, amountUsd, exp:Date.now()+10*60*1000 })).toString("base64url");
+        const payload = Buffer.from(JSON.stringify({ userId:user.id, chainId:selected.chainId, tokenAddress:selected.tokenAddress, pairAddress:selected.pairAddress, exp:Date.now()+10*60*1000 })).toString("base64url");
         const signature = createHmac("sha256", process.env.SUPABASE_SECRET_KEY!).update(payload).digest("base64url");
         return payload + "." + signature;
       })()
