@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getNvidiaApiKey } from "@/lib/nvidia-key";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 type Candidate = {
   chainId?: string;
@@ -88,12 +88,16 @@ export async function POST(request: NextRequest) {
   }
 
   const baseUrl = (process.env.NVIDIA_NIM_BASE_URL ?? "https://integrate.api.nvidia.com/v1").replace(/\/$/, "");
-  const glmModel = process.env.NVIDIA_GLM_MODEL ?? "z-ai/glm-5.3-flash";
-  const nemotronModel = process.env.NVIDIA_NEMOTRON_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b";
+  const models = [
+    { provider: "NVIDIA NIM / Nemotron Super VL", model: process.env.NVIDIA_NEMOTRON_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b", specialty: "Raciocínio, programação e agentes" },
+    { provider: "NVIDIA NIM / Nemotron Bolt E4B", model: process.env.NVIDIA_BOLT_MODEL ?? "nvidia/nemotron-3.5-bolt-e4b", specialty: "Chat, raciocínio e ferramentas" },
+    { provider: "NVIDIA NIM / MiniMax M3.1 Flash", model: process.env.NVIDIA_MINIMAX_MODEL ?? "minimaxai/minimax-m3.1-flash", specialty: "Programação, agentes e automação" },
+    { provider: "NVIDIA NIM / GLM 5.3 Flash", model: process.env.NVIDIA_GLM_MODEL ?? "z-ai/glm-5-3-flash", specialty: "Raciocínio e chamadas de ferramentas" },
+    { provider: "NVIDIA NIM / Step 5 Preview", model: process.env.NVIDIA_STEP_MODEL ?? "stepfun-ai/step-5-preview", specialty: "Raciocínio avançado e multimodal" },
+  ];
   const evidence = JSON.stringify({ requestedAmountUsd: amountUsd, candidates });
   type ModelOpinion = { decision?: string; selectedIndex?: number | null; confidence?: number; summary?: string; reasons?: string[]; risks?: string[]; missingData?: string[] };
   const allowed = ["BUY_CANDIDATE", "WATCH", "AVOID", "NO_TRADE"];
-  const cleanList = (values: unknown) => Array.isArray(values) ? values.slice(0, 6).map((v) => String(v).slice(0, 240)) : [];
   const askModel = async (model: string): Promise<ModelOpinion> => {
     const response = await fetch(baseUrl + "/chat/completions", {
       method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
@@ -109,7 +113,7 @@ export async function POST(request: NextRequest) {
         ].join(" ") },
         { role: "user", content: evidence }
       ] }),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(50000),
     });
     const data = await response.json() as { choices?: Array<{ message?: { content?: string } }>; error?: { message?: string } };
     if (!response.ok) throw new Error(data.error?.message ?? ("Falha HTTP " + response.status));
@@ -120,24 +124,52 @@ export async function POST(request: NextRequest) {
     return parsed;
   };
 
-  const [glmResult, nemotronResult] = await Promise.allSettled([askModel(glmModel), askModel(nemotronModel)]);
-  const glm = glmResult.status === "fulfilled" ? glmResult.value : null;
-  const nemotron = nemotronResult.status === "fulfilled" ? nemotronResult.value : null;
-  const bothAvailable = Boolean(glm && nemotron);
-  const sameSelection = bothAvailable && glm!.decision === "BUY_CANDIDATE" && nemotron!.decision === "BUY_CANDIDATE" && Number.isInteger(glm!.selectedIndex) && glm!.selectedIndex === nemotron!.selectedIndex && candidates.some((p) => p.index === glm!.selectedIndex);
+  const results = await Promise.allSettled(models.map((entry) => askModel(entry.model)));
+  const opinions = results.map((result) => result.status === "fulfilled" ? result.value : null);
+  const allAvailable = opinions.every((opinion) => opinion !== null);
+  const availableOpinions = opinions.filter((opinion): opinion is ModelOpinion => opinion !== null);
+  const firstOpinion = availableOpinions[0] ?? null;
+  const allSameDecision = allAvailable && availableOpinions.every((opinion) => opinion.decision === firstOpinion?.decision);
+  const selectedIndex = availableOpinions[0]?.selectedIndex;
+  // Fail closed: all five models must respond and independently select the same candidate.
+  const sameSelection = allAvailable &&
+    availableOpinions.every((opinion) => opinion.decision === "BUY_CANDIDATE" && Number.isInteger(opinion.selectedIndex) && opinion.selectedIndex === selectedIndex) &&
+    candidates.some((candidate) => candidate.index === selectedIndex);
   let decision: string = "WATCH";
   if (sameSelection) decision = "BUY_CANDIDATE";
-  else if (bothAvailable && glm!.decision === "AVOID" && nemotron!.decision === "AVOID") decision = "AVOID";
-  else if (bothAvailable && glm!.decision === "NO_TRADE" && nemotron!.decision === "NO_TRADE") decision = "NO_TRADE";
-  const selected = sameSelection ? candidates.find((p) => p.index === glm!.selectedIndex) : undefined;
-  const confidence = bothAvailable ? Math.min(100, Math.max(0, Math.min(Number(glm!.confidence ?? 0), Number(nemotron!.confidence ?? 0)))) : 0;
-  const combined = (key: "reasons" | "risks" | "missingData") => [...new Set([...cleanList(glm?.[key]), ...cleanList(nemotron?.[key])])].slice(0, 8);
-  const errors = [
-    ...(glmResult.status === "rejected" ? [{ model: glmModel, error: glmResult.reason instanceof Error ? glmResult.reason.message : "Falha na análise GLM." }] : []),
-    ...(nemotronResult.status === "rejected" ? [{ model: nemotronModel, error: nemotronResult.reason instanceof Error ? nemotronResult.reason.message : "Falha na análise Nemotron." }] : []),
-  ];
-  const disagreement = bothAvailable && glm!.decision !== nemotron!.decision;
-  const summary = !bothAvailable ? "Análise parcial: um dos modelos não respondeu. Por segurança, nenhuma oportunidade foi liberada." : sameSelection ? "GLM e Nemotron concordaram no candidato " + (selected?.symbol ?? "") + ". A indicação ainda exige auditoria e revisão humana." : disagreement ? "Os modelos divergiram. A plataforma recomenda aguardar e não seleciona um ativo." : "Os dois modelos não confirmaram o mesmo candidato. Nenhuma operação foi liberada.";
+  else if (allSameDecision && firstOpinion?.decision === "AVOID") decision = "AVOID";
+  else if (allSameDecision && firstOpinion?.decision === "NO_TRADE") decision = "NO_TRADE";
+  const selected = sameSelection ? candidates.find((candidate) => candidate.index === selectedIndex) : undefined;
+  const confidence = allAvailable ? Math.min(100, Math.max(0, Math.min(...availableOpinions.map((opinion) => Number(opinion.confidence ?? 0))))) : 0;
+  const cleanList = (values: unknown) => Array.isArray(values) ? values.slice(0, 6).map((value) => String(value).slice(0, 240)) : [];
+  const combined = (key: "reasons" | "risks" | "missingData") => [...new Set(availableOpinions.flatMap((opinion) => cleanList(opinion[key])))].slice(0, 12);
+  const errors = results.flatMap((result, index) => result.status === "rejected" ? [{
+    model: models[index].model,
+    error: result.reason instanceof Error ? result.reason.message : "Falha na análise do modelo.",
+  }] : []);
+  const disagreement = allAvailable && !allSameDecision;
+  const summary = !allAvailable
+    ? "Análise parcial: pelo menos um dos cinco modelos não respondeu. Por segurança, nenhuma oportunidade foi liberada."
+    : sameSelection
+      ? "Os cinco modelos concordaram no candidato " + (selected?.symbol ?? "") + ". A indicação ainda exige auditoria e revisão humana."
+      : disagreement
+        ? "Os modelos divergiram. A plataforma recomenda aguardar e não seleciona um ativo."
+        : "Os cinco modelos não confirmaram o mesmo candidato. Nenhuma operação foi liberada.";
+  const analyses = models.map((entry, index) => {
+    const opinion = opinions[index];
+    return {
+      provider: entry.provider,
+      model: entry.model,
+      specialty: entry.specialty,
+      available: Boolean(opinion),
+      decision: opinion?.decision ?? null,
+      confidence: opinion?.confidence ?? null,
+      summary: opinion?.summary ?? null,
+      reasons: cleanList(opinion?.reasons),
+      risks: cleanList(opinion?.risks),
+      error: errors.find((item) => item.model === entry.model)?.error ?? null,
+    };
+  });
   const quantity = selected ? amountUsd / selected.priceUsd : null;
   const approvalToken = selected && process.env.SUPABASE_SECRET_KEY
     ? (() => {
@@ -147,12 +179,9 @@ export async function POST(request: NextRequest) {
       })()
     : null;
   return NextResponse.json({
-    provider: "NVIDIA NIM · análise multi-modelo", model: glmModel, secondModel: nemotronModel, decision,
-    consensus: { bothAvailable, agreement: sameSelection || (bothAvailable && glm!.decision === nemotron!.decision), disagreement, status: sameSelection ? "confirmed_candidate" : bothAvailable ? "no_consensus" : "partial" },
-    analyses: [
-      { provider: "NVIDIA NIM / GLM", model: glmModel, available: Boolean(glm), decision: glm?.decision ?? null, confidence: glm?.confidence ?? null, summary: glm?.summary ?? null, reasons: cleanList(glm?.reasons), risks: cleanList(glm?.risks), error: errors.find((e) => e.model === glmModel)?.error ?? null },
-      { provider: "NVIDIA NIM / Nemotron", model: nemotronModel, available: Boolean(nemotron), decision: nemotron?.decision ?? null, confidence: nemotron?.confidence ?? null, summary: nemotron?.summary ?? null, reasons: cleanList(nemotron?.reasons), risks: cleanList(nemotron?.risks), error: errors.find((e) => e.model === nemotronModel)?.error ?? null },
-    ],
+    provider: "NVIDIA NIM · análise com cinco modelos", model: models[3].model, secondModel: models[0].model, decision,
+    consensus: { bothAvailable: allAvailable, allAvailable, agreement: sameSelection || (allAvailable && allSameDecision), disagreement, status: sameSelection ? "confirmed_candidate" : !allAvailable ? "partial" : "no_consensus" },
+    analyses,
     selected: selected ? { chainId: selected.chainId, pairAddress: selected.pairAddress, url: selected.url, symbol: selected.symbol, name: selected.name, tokenAddress: selected.tokenAddress, quote: selected.quote, priceUsd: selected.priceUsd, liquidityUsd: selected.liquidityUsd, volume1hUsd: selected.volume1hUsd, change1h: selected.change1h, opportunityScore: selected.score, amountUsd, estimatedQuantity: quantity, approvalToken } : null,
     confidence, summary, reasons: combined("reasons"), risks: combined("risks"),
     missingData: [...new Set(["auditoria de contrato independente", "cotação executável e slippage da rota DEX", ...combined("missingData")])].slice(0, 8),
