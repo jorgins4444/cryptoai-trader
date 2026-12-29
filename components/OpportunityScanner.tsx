@@ -37,6 +37,7 @@ export default function OpportunityScanner() {
   const [aiError, setAiError] = useState("");
   const [plan, setPlan] = useState<AiPlan | null>(null);
   const [opening, setOpening] = useState(false);
+  const [autoStartPaper, setAutoStartPaper] = useState(false);
   const [openMessage, setOpenMessage] = useState("");
   const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
   const load = useCallback(async () => {
@@ -52,15 +53,19 @@ export default function OpportunityScanner() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!auto) return; const timer = window.setInterval(() => void load(), 60000); return () => window.clearInterval(timer); }, [auto, load]);
 
-  const openPaperTrade = async () => {
-    if (!plan?.selected?.tokenAddress || !plan.selected.chainId) return;
+  const openPaperTrade = async (tradePlan: AiPlan | null = plan) => {
+    const selected = tradePlan?.selected;
+    if (!selected?.tokenAddress || !selected.chainId || !selected.approvalToken) {
+      setOpenMessage("A análise não forneceu uma aprovação válida para esse par. Faça uma nova análise.");
+      return;
+    }
     setOpening(true); setOpenMessage(""); setAuditReport(null);
     try {
-      const auditResponse = await fetch("/api/security/audit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: plan.selected.chainId, tokenAddress: plan.selected.tokenAddress, pairAddress: plan.selected.pairAddress }) });
+      const auditResponse = await fetch("/api/security/audit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: selected.chainId, tokenAddress: selected.tokenAddress, pairAddress: selected.pairAddress }) });
       const auditData = await auditResponse.json() as { audit?: AuditReport; error?: string };
       setAuditReport(auditData.audit ?? null);
       if (!auditResponse.ok || auditData.audit?.status !== "approved") throw new Error(auditData.audit?.summary ?? auditData.error ?? "Auditoria inconclusiva: operação bloqueada.");
-      const response = await fetch("/api/paper-trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: plan.selected.chainId, tokenAddress: plan.selected.tokenAddress, pairAddress: plan.selected.pairAddress, approvalToken: plan.selected.approvalToken, amountUsd: Number(amountUsd), stopLossPct: Number(stopLossPct), takeProfitPct: Number(takeProfitPct), maxDurationHours: Number(maxDurationHours) }) });
+      const response = await fetch("/api/paper-trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: selected.chainId, tokenAddress: selected.tokenAddress, pairAddress: selected.pairAddress, approvalToken: selected.approvalToken, amountUsd: Number(amountUsd), stopLossPct: Number(stopLossPct), takeProfitPct: Number(takeProfitPct), maxDurationHours: Number(maxDurationHours) }) });
       const data = await response.json() as { error?: string; message?: string };
       if (!response.ok) throw new Error(data.error ?? "Não foi possível abrir a posição simulada.");
       setOpenMessage(data.message ?? "Posição simulada aberta. Atualize o histórico abaixo.");
@@ -82,6 +87,11 @@ export default function OpportunityScanner() {
       const data = await response.json() as AiPlan;
       if (!response.ok) throw new Error(data.error ?? "Não foi possível analisar as oportunidades.");
       setPlan(data);
+      if (autoStartPaper && data.decision === "BUY_CANDIDATE" && data.consensus?.status === "confirmed_candidate" && data.selected?.approvalToken) {
+        await openPaperTrade(data);
+      } else if (autoStartPaper) {
+        setOpenMessage("Nenhuma ordem foi aberta: a IA não confirmou um único par em consenso entre GLM e Nemotron.");
+      }
     } catch (e) { setAiError(e instanceof Error ? e.message : "Falha na análise da IA."); }
     finally { setAnalyzing(false); }
   };
@@ -134,7 +144,11 @@ export default function OpportunityScanner() {
           </div>
           {plan.decision === "BUY_CANDIDATE" && plan.selected && <div className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.03] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold text-emerald-200">Configurar trader com IA</p><p className="mt-1 text-xs text-slate-400">Par selecionado após consenso GLM + Nemotron e sujeito a nova auditoria antes da abertura.</p></div><span className="rounded-full bg-sky-400/10 px-2 py-1 text-[10px] text-sky-200">SOMENTE SIMULAÇÃO</span></div>
-            <div className="mb-3 rounded-lg border border-[#29364a] bg-[#0b111b] p-3 text-sm"><span className="text-slate-400">Par escolhido: </span><b className="text-white">{plan.selected.symbol}/{plan.selected.quote ?? "?"}</b><span className="ml-2 text-xs text-slate-500">{plan.selected.chainId}</span></div>
+            <div className="mb-3 rounded-lg border border-[#29364a] bg-[#0b111b] p-3 text-sm"><span className="text-slate-400">Par escolhido: </span><b className="text-white">{plan.selected.symbol}/{plan.selected.quote ?? "?"}</b><span className="ml-2 text-xs text-slate-500" >{plan.selected.chainId}</span></div>
+            <label className="mb-3 flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/5 p-3 text-xs text-amber-100">
+              <input type="checkbox" checked={autoStartPaper} onChange={(e)=>setAutoStartPaper(e.target.checked)} className="mt-0.5"/>
+              <span><b>Iniciar paper trade automaticamente após a análise.</b> Ao ativar, você autoriza previamente a abertura simulada quando GLM e Nemotron concordarem no mesmo par e a auditoria do servidor aprovar. Nenhuma ordem real será enviada.</span>
+            </label>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="text-xs text-slate-300">Capital em USD<input type="number" min="1" max="5000" step="1" value={amountUsd} onChange={e=>setAmountUsd(e.target.value)} className="mt-1 block w-full rounded-lg border border-[#344155] bg-[#0b111b] px-3 py-2 text-sm text-white"/></label>
               <label className="text-xs text-slate-300">Stop-loss (%)<input type="number" min="1" max="50" step="0.5" value={stopLossPct} onChange={e=>setStopLossPct(e.target.value)} className="mt-1 block w-full rounded-lg border border-[#344155] bg-[#0b111b] px-3 py-2 text-sm text-white"/></label>
