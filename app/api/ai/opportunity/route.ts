@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getNvidiaApiKey } from "@/lib/nvidia-key";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -30,8 +31,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Sessão administrativa necessária." }, { status: 403 });
   }
 
-  const apiKey = process.env.NVIDIA_API_KEY;
-  if (!apiKey) return NextResponse.json({ error: "Configure NVIDIA_API_KEY no ambiente da Vercel." }, { status: 503 });
+  let apiKey: string | null;
+  try { apiKey = await getNvidiaApiKey(); }
+  catch (error) {
+    console.error("NVIDIA API key lookup failed:", error);
+    return NextResponse.json({ error: "Não foi possível acessar a configuração segura da NVIDIA." }, { status: 503 });
+  }
+  if (!apiKey) return NextResponse.json({ error: "Configure a chave da NVIDIA em Configurações → NVIDIA API." }, { status: 503 });
 
   let body: { opportunities?: Candidate[]; amountUsd?: number };
   try { body = await request.json() as typeof body; }
