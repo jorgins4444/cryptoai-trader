@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHmac } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { getNvidiaApiKey } from "@/lib/nvidia-key";
 
@@ -138,6 +139,13 @@ export async function POST(request: NextRequest) {
   const disagreement = bothAvailable && glm!.decision !== nemotron!.decision;
   const summary = !bothAvailable ? "Análise parcial: um dos modelos não respondeu. Por segurança, nenhuma oportunidade foi liberada." : sameSelection ? "GLM e Nemotron concordaram no candidato " + (selected?.symbol ?? "") + ". A indicação ainda exige auditoria e revisão humana." : disagreement ? "Os modelos divergiram. A plataforma recomenda aguardar e não seleciona um ativo." : "Os dois modelos não confirmaram o mesmo candidato. Nenhuma operação foi liberada.";
   const quantity = selected ? amountUsd / selected.priceUsd : null;
+  const approvalToken = selected && process.env.SUPABASE_SECRET_KEY
+    ? (() => {
+        const payload = Buffer.from(JSON.stringify({ userId:user.id, chainId:selected.chainId, tokenAddress:selected.tokenAddress, pairAddress:selected.pairAddress, amountUsd, exp:Date.now()+10*60*1000 })).toString("base64url");
+        const signature = createHmac("sha256", process.env.SUPABASE_SECRET_KEY!).update(payload).digest("base64url");
+        return payload + "." + signature;
+      })()
+    : null;
   return NextResponse.json({
     provider: "NVIDIA NIM · análise multi-modelo", model: glmModel, secondModel: nemotronModel, decision,
     consensus: { bothAvailable, agreement: sameSelection || (bothAvailable && glm!.decision === nemotron!.decision), disagreement, status: sameSelection ? "confirmed_candidate" : bothAvailable ? "no_consensus" : "partial" },
@@ -145,7 +153,7 @@ export async function POST(request: NextRequest) {
       { provider: "NVIDIA NIM / GLM", model: glmModel, available: Boolean(glm), decision: glm?.decision ?? null, confidence: glm?.confidence ?? null, summary: glm?.summary ?? null, reasons: cleanList(glm?.reasons), risks: cleanList(glm?.risks), error: errors.find((e) => e.model === glmModel)?.error ?? null },
       { provider: "NVIDIA NIM / Nemotron", model: nemotronModel, available: Boolean(nemotron), decision: nemotron?.decision ?? null, confidence: nemotron?.confidence ?? null, summary: nemotron?.summary ?? null, reasons: cleanList(nemotron?.reasons), risks: cleanList(nemotron?.risks), error: errors.find((e) => e.model === nemotronModel)?.error ?? null },
     ],
-    selected: selected ? { chainId: selected.chainId, pairAddress: selected.pairAddress, url: selected.url, symbol: selected.symbol, name: selected.name, tokenAddress: selected.tokenAddress, quote: selected.quote, priceUsd: selected.priceUsd, liquidityUsd: selected.liquidityUsd, volume1hUsd: selected.volume1hUsd, change1h: selected.change1h, opportunityScore: selected.score, amountUsd, estimatedQuantity: quantity } : null,
+    selected: selected ? { chainId: selected.chainId, pairAddress: selected.pairAddress, url: selected.url, symbol: selected.symbol, name: selected.name, tokenAddress: selected.tokenAddress, quote: selected.quote, priceUsd: selected.priceUsd, liquidityUsd: selected.liquidityUsd, volume1hUsd: selected.volume1hUsd, change1h: selected.change1h, opportunityScore: selected.score, amountUsd, estimatedQuantity: quantity, approvalToken } : null,
     confidence, summary, reasons: combined("reasons"), risks: combined("risks"),
     missingData: [...new Set(["auditoria de contrato independente", "cotação executável e slippage da rota DEX", ...combined("missingData")])].slice(0, 8),
     guardrails: { mode: "analysis_only", liveTradingEnabled: false, transactionExecuted: false, humanApprovalRequired: true, maxAmountUsd: MAX_AMOUNT_USD, filters: { minLiquidityUsd: MIN_LIQUIDITY_USD, minVolume1hUsd: MIN_VOLUME_1H_USD, minScore: 35 } },
