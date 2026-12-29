@@ -60,7 +60,7 @@ export default function OpportunityScanner() {
       const auditData = await auditResponse.json() as { audit?: AuditReport; error?: string };
       setAuditReport(auditData.audit ?? null);
       if (!auditResponse.ok || auditData.audit?.status !== "approved") throw new Error(auditData.audit?.summary ?? auditData.error ?? "Auditoria inconclusiva: operação bloqueada.");
-      const response = await fetch("/api/paper-trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: plan.selected.chainId, tokenAddress: plan.selected.tokenAddress, pairAddress: plan.selected.pairAddress, amountUsd: Number(amountUsd), stopLossPct: Number(stopLossPct), takeProfitPct: Number(takeProfitPct), maxDurationHours: Number(maxDurationHours) }) });
+      const response = await fetch("/api/paper-trades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chainId: plan.selected.chainId, tokenAddress: plan.selected.tokenAddress, pairAddress: plan.selected.pairAddress, approvalToken: plan.selected.approvalToken, amountUsd: Number(amountUsd), stopLossPct: Number(stopLossPct), takeProfitPct: Number(takeProfitPct), maxDurationHours: Number(maxDurationHours) }) });
       const data = await response.json() as { error?: string; message?: string };
       if (!response.ok) throw new Error(data.error ?? "Não foi possível abrir a posição simulada.");
       setOpenMessage(data.message ?? "Posição simulada aberta. Atualize o histórico abaixo.");
