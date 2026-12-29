@@ -131,11 +131,11 @@ export async function POST(request: NextRequest) {
   }, { status: 503 });
 
   const models = [
-    { provider: "NVIDIA NIM / Nemotron Super VL", model: process.env.NVIDIA_NEMOTRON_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b", specialty: "Raciocínio, programação e agentes", api: "nvidia" as const },
-    { provider: "NVIDIA NIM / Nemotron Bolt E4B", model: process.env.NVIDIA_BOLT_MODEL ?? "nvidia/nemotron-3.5-bolt-e4b", specialty: "Chat, raciocínio e ferramentas", api: "nvidia" as const },
-    { provider: "NVIDIA NIM / MiniMax M3.1 Flash", model: process.env.NVIDIA_MINIMAX_MODEL ?? "minimaxai/minimax-m3.1-flash", specialty: "Programação, agentes e automação", api: "nvidia" as const },
-    { provider: "Z.ai / GLM 5.3 Flash", model: zaiModel, specialty: "Raciocínio e chamadas de ferramentas", api: "zai" as const },
-    { provider: "NVIDIA NIM / Step 5 Preview", model: process.env.NVIDIA_STEP_MODEL ?? "stepfun-ai/step-5-preview", specialty: "Raciocínio avançado e multimodal", api: "nvidia" as const },
+    { provider: "NVIDIA NIM / Nemotron Super VL", model: process.env.NVIDIA_NEMOTRON_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b", specialty: "Raciocínio, programação e agentes", api: "nvidia" as const, jsonMode: true, maxTokens: 700 },
+    { provider: "NVIDIA NIM / Nemotron Bolt E4B", model: process.env.NVIDIA_BOLT_MODEL ?? "nvidia/nemotron-3.5-bolt-e4b", specialty: "Chat, raciocínio e ferramentas", api: "nvidia" as const, jsonMode: true, maxTokens: 500 },
+    { provider: "NVIDIA NIM / MiniMax M3.1 Flash", model: process.env.NVIDIA_MINIMAX_MODEL ?? "minimaxai/minimax-m3.1-flash", specialty: "Programação, agentes e automação", api: "nvidia" as const, jsonMode: false, maxTokens: 500 },
+    { provider: "Z.ai / GLM 5.3 Flash", model: zaiModel, specialty: "Raciocínio e chamadas de ferramentas", api: "zai" as const, jsonMode: true, maxTokens: 500 },
+    { provider: "NVIDIA NIM / Step 5 Preview", model: process.env.NVIDIA_STEP_MODEL ?? "stepfun-ai/step-5-preview", specialty: "Raciocínio avançado e multimodal", api: "nvidia" as const, jsonMode: false, maxTokens: 1800 },
   ];
 
   const evidence = JSON.stringify({ requestedAmountUsd: amountUsd, candidates });
@@ -157,12 +157,14 @@ export async function POST(request: NextRequest) {
     const isBolt = entry.model.includes("bolt");
     const payload: Record<string, unknown> = {
       model: entry.model, stream: false, temperature: isMiniMax ? 1 : 0.2,
-      max_tokens: 450,
-      response_format: { type: "json_object" },
+      max_tokens: entry.maxTokens,
+
       messages: [{ role: "system", content: systemPrompt }, { role: "user", content: evidence }],
     };
+    if (entry.jsonMode) payload.response_format = { type: "json_object" };
     if (isMiniMax) payload.top_p = 0.95;
     if (isBolt) payload.chat_template_kwargs = { enable_thinking: false };
+    if (entry.model.includes("nemotron-3.5-super-vl")) payload.reasoning_effort = "low";
 
     let response: Response;
     try {
