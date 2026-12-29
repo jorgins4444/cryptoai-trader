@@ -3,6 +3,7 @@ import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const SECRET_NAME = "nvidia_api_key";
+const ZAI_SECRET_NAME = "zai_api_key";
 function encryptionKey() {
   const master = process.env.SUPABASE_SECRET_KEY;
   if (!master) throw new Error("SUPABASE_SECRET_KEY não configurada.");
@@ -20,6 +21,13 @@ export function decryptSecret(value: string) {
   const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(iv, "base64"));
   decipher.setAuthTag(Buffer.from(tag, "base64"));
   return Buffer.concat([decipher.update(Buffer.from(payload, "base64")), decipher.final()]).toString("utf8");
+}
+export async function getZaiApiKey() {
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("app_secrets").select("encrypted_value").eq("key", ZAI_SECRET_NAME).maybeSingle();
+  if (error) throw new Error("Não foi possível ler as configurações seguras da Z.ai.");
+  if (data?.encrypted_value) return decryptSecret(data.encrypted_value);
+  return process.env.ZAI_API_KEY ?? null;
 }
 export async function getNvidiaApiKey() {
   const admin = createAdminClient();
