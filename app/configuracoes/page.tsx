@@ -45,6 +45,8 @@ export default function ConfiguracoesPage() {
   }
 
   const statusLabel = !status ? "Verificando configuração..." : status.configured ? "API configurada" : "API ainda não configurada";
+  const StatusIcon = status?.configured ? CheckCircle2 : ShieldCheck;
+  const statusIconClass = status?.configured ? "text-emerald-300" : "text-amber-300";
 
   return <main className="min-h-screen px-4 py-8 md:px-8">
     <div className="mx-auto max-w-3xl">
@@ -53,7 +55,7 @@ export default function ConfiguracoesPage() {
       <section className="rounded-2xl border border-[#202b3c] bg-[#101622]/90 p-5 md:p-6">
         <div className="mb-5 flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">NVIDIA API</h2><p className="mt-1 text-sm text-slate-400">Chave utilizada pelo NVIDIA NIM para as análises GLM e Nemotron.</p></div><span className="rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-1 text-xs text-emerald-300">Servidor seguro</span></div>
         <div className="mb-5 rounded-xl border border-[#29364a] bg-[#0b111c] p-4">
-          <div className="flex items-center gap-2 text-sm font-medium">{status?.configured ? <CheckCircle2 size={17} className="text-emerald-300"/> : <ShieldCheck size={17} className="text-amber-300"}/>{statusLabel}</div>
+          <div className="flex items-center gap-2 text-sm font-medium"><StatusIcon size={17} className={statusIconClass}/>{statusLabel}</div>
           {status?.source === "settings" && <p className="mt-2 text-xs text-slate-400">Origem: chave criptografada nas configurações do sistema.</p>}
           {status?.source === "environment" && <p className="mt-2 text-xs text-slate-400">Origem: variável de ambiente da Vercel.</p>}
           {status?.updatedAt && <p className="mt-1 text-xs text-slate-500">Última atualização: {new Date(status.updatedAt).toLocaleString("pt-BR")}</p>}
