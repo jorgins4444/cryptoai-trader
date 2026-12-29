@@ -17,6 +17,8 @@ type AiPlan = {
   confidence?: number; reasons?: string[]; risks?: string[]; missingData?: string[];
   selected?: { pairAddress?: string; symbol?: string; name?: string; chainId?: string; priceUsd?: number; amountUsd?: number; estimatedQuantity?: number; liquidityUsd?: number; volume1hUsd?: number; opportunityScore?: number; url?: string; tokenAddress?: string };
   guardrails?: { liveTradingEnabled?: boolean; transactionExecuted?: boolean; humanApprovalRequired?: boolean };
+  consensus?: { bothAvailable?: boolean; agreement?: boolean; disagreement?: boolean; status?: string };
+  analyses?: { provider: string; model: string; available: boolean; decision?: string | null; confidence?: number | null; summary?: string | null; reasons?: string[]; risks?: string[]; error?: string | null }[];
 };
 const usd = (v?: number) => v == null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 }).format(v);
 const change = (v?: number) => v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
@@ -104,7 +106,7 @@ export default function OpportunityScanner() {
         </tbody></table></div>
       <div className="border-t border-[#202b3c] p-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div><div className="flex items-center gap-2 font-semibold text-emerald-200"><BrainCircuit size={17}/> Análise de oportunidade pelo GLM</div><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400">A IA compara os pares, aplica filtros mínimos de liquidez e volume e seleciona um candidato ou recomenda aguardar.</p></div>
+          <div><div className="flex items-center gap-2 font-semibold text-emerald-200"><BrainCircuit size={17}/> Análise multi-modelo NVIDIA NIM</div><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400">GLM e Nemotron analisam os mesmos pares de forma independente. Só há candidato quando ambos concordam no mesmo ativo; divergência ou falha significa aguardar.</p></div>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs text-slate-400">Montante simulado (USD)<input type="number" min="1" max="5000" step="1" value={amountUsd} onChange={(e)=>setAmountUsd(e.target.value)} className="mt-1 block w-36 rounded-lg border border-[#344155] bg-[#0b111b] px-3 py-2 text-sm text-white"/></label>
             <button onClick={()=>void analyzeBest()} disabled={analyzing || loading || items.length===0} className="flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50"><BrainCircuit size={16}/>{analyzing ? "Analisando..." : "Encontrar melhor oportunidade"}</button>
@@ -114,6 +116,8 @@ export default function OpportunityScanner() {
         {plan && <div className="mt-4 rounded-xl border border-emerald-400/20 bg-[#0b111b] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-semibold text-white">Resultado da análise: {plan.decision === "BUY_CANDIDATE" ? "Candidato para revisão" : plan.decision === "AVOID" ? "Evitar" : plan.decision === "NO_TRADE" ? "Nenhuma operação" : "Aguardar"}</div><span className="rounded-full border border-slate-700 px-2 py-1 text-xs text-slate-300">Confiança informada pela IA: {plan.confidence ?? 0}%</span></div>
           <p className="mt-2 text-sm leading-6 text-slate-300">{plan.summary}</p>
+          {plan.analyses && <div className="mt-3 grid gap-3 md:grid-cols-2">{plan.analyses.map((a,i)=><div key={a.model} className="rounded-lg border border-[#29364a] bg-black/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-emerald-200">{a.provider}</p><span className={`rounded-full px-2 py-1 text-[10px] ${a.available ? "bg-emerald-400/10 text-emerald-200" : "bg-rose-400/10 text-rose-200"}`}>{a.available ? "Resposta recebida" : "Indisponível"}</span></div><p className="mt-1 break-all text-[10px] text-slate-500">{a.model}</p><p className="mt-2 text-xs text-slate-200">Decisão: {a.decision ?? "Sem decisão"} · Confiança: {a.confidence ?? "—"}{a.confidence != null ? "%" : ""}</p><p className="mt-2 text-xs leading-5 text-slate-300">{a.summary ?? a.error ?? "Sem resposta."}</p>{a.risks?.length ? <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-amber-200">{a.risks.slice(0,3).map((v,j)=><li key={j}>{v}</li>)}</ul> : null}</div>)}</div>}
+          {plan.consensus && <p className="mt-3 text-xs text-slate-400">Consenso: {plan.consensus.status === "confirmed_candidate" ? "os dois modelos selecionaram o mesmo ativo" : plan.consensus.status === "partial" ? "análise incompleta — recomendação bloqueada" : "sem consenso — nenhuma operação liberada"}.</p>}
           {plan.selected && <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div><p className="text-[11px] text-slate-500">Ativo escolhido</p><p className="font-semibold text-emerald-200">{plan.selected.symbol} · {plan.selected.chainId}</p></div>
             <div><p className="text-[11px] text-slate-500">Preço observado</p><p className="font-mono text-sm">{usd(plan.selected.priceUsd)}</p></div>
