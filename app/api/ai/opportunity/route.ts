@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
-import { getNvidiaApiKey } from "@/lib/nvidia-key";
+import { getNvidiaApiKey, getZaiApiKey } from "@/lib/nvidia-key";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -87,16 +87,17 @@ export async function POST(request: NextRequest) {
     }, { status: 200 });
   }
 
-  const baseUrl = (process.env.NVIDIA_NIM_BASE_URL ?? "https://integrate.api.nvidia.com/v1").replace(/\/$/, "");
-  const configuredGlmModel = process.env.NVIDIA_GLM_MODEL?.trim();
-  // Backward compatibility for the former GLM model ID stored in Vercel env vars.
-  const glmModel = configuredGlmModel === "z-ai/glm-5.3-flash" ? "z-ai/glm-5-3-flash" : configuredGlmModel;
+  const nvidiaBaseUrl = (process.env.NVIDIA_NIM_BASE_URL ?? "https://integrate.api.nvidia.com/v1").replace(/\/$/, "");
+  const zaiBaseUrl = (process.env.ZAI_BASE_URL ?? "https://api.z.ai/api/paas/v4").replace(/\/$/, "");
+  const zaiModel = process.env.ZAI_MODEL?.trim() || "glm-5.3-flash";
+  let zaiApiKey: string | null = null;
+  try { zaiApiKey = await getZaiApiKey(); } catch (error) { console.error("Z.ai API key lookup failed:", error); }
   const models = [
-    { provider: "NVIDIA NIM / Nemotron Super VL", model: process.env.NVIDIA_NEMOTRON_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b", specialty: "Raciocínio, programação e agentes" },
-    { provider: "NVIDIA NIM / Nemotron Bolt E4B", model: process.env.NVIDIA_BOLT_MODEL ?? "nvidia/nemotron-3.5-bolt-e4b", specialty: "Chat, raciocínio e ferramentas" },
-    { provider: "NVIDIA NIM / MiniMax M3.1 Flash", model: process.env.NVIDIA_MINIMAX_MODEL ?? "minimaxai/minimax-m3.1-flash", specialty: "Programação, agentes e automação" },
-    { provider: "NVIDIA NIM / GLM 5.3 Flash", model: glmModel || "z-ai/glm-5-3-flash", specialty: "Raciocínio e chamadas de ferramentas" },
-    { provider: "NVIDIA NIM / Step 5 Preview", model: process.env.NVIDIA_STEP_MODEL ?? "stepfun-ai/step-5-preview", specialty: "Raciocínio avançado e multimodal" },
+    { provider: "NVIDIA NIM / Nemotron Super VL", model: process.env.NVIDIA_NEMOTRON_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b", specialty: "Raciocínio, programação e agentes", api: "nvidia" as const },
+    { provider: "NVIDIA NIM / Nemotron Bolt E4B", model: process.env.NVIDIA_BOLT_MODEL ?? "nvidia/nemotron-3.5-bolt-e4b", specialty: "Chat, raciocínio e ferramentas", api: "nvidia" as const },
+    { provider: "NVIDIA NIM / MiniMax M3.1 Flash", model: process.env.NVIDIA_MINIMAX_MODEL ?? "minimaxai/minimax-m3.1-flash", specialty: "Programação, agentes e automação", api: "nvidia" as const },
+    { provider: "Z.ai / GLM 5.3 Flash", model: zaiModel, specialty: "Raciocínio e chamadas de ferramentas", api: "zai" as const },
+    { provider: "NVIDIA NIM / Step 5 Preview", model: process.env.NVIDIA_STEP_MODEL ?? "stepfun-ai/step-5-preview", specialty: "Raciocínio avançado e multimodal", api: "nvidia" as const },
   ];
   const evidence = JSON.stringify({ requestedAmountUsd: amountUsd, candidates });
   type ModelOpinion = { decision?: string; selectedIndex?: number | null; confidence?: number; summary?: string; reasons?: string[]; risks?: string[]; missingData?: string[] };
@@ -126,11 +127,12 @@ export async function POST(request: NextRequest) {
     throw new Error("Resposta JSON incompleta ou truncada pelo modelo.");
   };
   const allowed = ["BUY_CANDIDATE", "WATCH", "AVOID", "NO_TRADE"];
-  const askModel = async (model: string): Promise<ModelOpinion> => {
+  const askModel = async (model: string, providerKey: string | null, endpoint: string): Promise<ModelOpinion> => {
+    if (!providerKey) throw new Error("Chave API Z.ai não configurada em Configurações.") ;
     let response: Response;
     try {
-      response = await fetch(baseUrl + "/chat/completions", {
-      method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+      response = await fetch(endpoint + "/chat/completions", {
+      method: "POST", headers: { Authorization: "Bearer " + providerKey, "Content-Type": "application/json" },
       body: JSON.stringify({ model, temperature: 0, max_tokens: 900, response_format: { type: "json_object" }, messages: [
         { role: "system", content: [
           "Você é um analista independente de risco e mercado de criptoativos do CryptoAI Trader. Compare somente os candidatos recebidos.",
@@ -161,7 +163,7 @@ export async function POST(request: NextRequest) {
     return parsed;
   };
 
-  const results = await Promise.allSettled(models.map((entry) => askModel(entry.model)));
+  const results = await Promise.allSettled(models.map((entry) => askModel(entry.model, entry.api === "zai" ? zaiApiKey : apiKey, entry.api === "zai" ? zaiBaseUrl : nvidiaBaseUrl)));
   const opinions = results.map((result) => result.status === "fulfilled" ? result.value : null);
   const allAvailable = opinions.every((opinion) => opinion !== null);
   const availableOpinions = opinions.filter((opinion): opinion is ModelOpinion => opinion !== null);
@@ -216,7 +218,7 @@ export async function POST(request: NextRequest) {
       })()
     : null;
   return NextResponse.json({
-    provider: "NVIDIA NIM · análise com cinco modelos", model: models[3].model, secondModel: models[0].model, decision,
+    provider: "NVIDIA NIM + Z.ai · análise com cinco modelos", model: models[3].model, secondModel: models[0].model, decision,
     consensus: { bothAvailable: allAvailable, allAvailable, agreement: sameSelection || (allAvailable && allSameDecision), disagreement, status: sameSelection ? "confirmed_candidate" : !allAvailable ? "partial" : "no_consensus" },
     analyses,
     selected: selected ? { chainId: selected.chainId, pairAddress: selected.pairAddress, url: selected.url, symbol: selected.symbol, name: selected.name, tokenAddress: selected.tokenAddress, quote: selected.quote, priceUsd: selected.priceUsd, liquidityUsd: selected.liquidityUsd, volume1hUsd: selected.volume1hUsd, change1h: selected.change1h, opportunityScore: selected.score, amountUsd, estimatedQuantity: quantity, approvalToken } : null,
